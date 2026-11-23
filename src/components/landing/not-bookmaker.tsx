@@ -6,8 +6,7 @@ const COMPARISON_COLUMNS = [
     items: [
       { label: 'Real opponent (not the house)', included: false },
       { label: 'Stakes held per match', included: false },
-      { label: 'Dual-source result verification', included: false },
-      { label: 'Instant settlement', included: false },
+      { label: 'Independent referee on every match', included: false },
       { label: 'Dispute resolution', included: false },
       { label: 'Player community', included: false },
     ],
@@ -17,8 +16,7 @@ const COMPARISON_COLUMNS = [
     items: [
       { label: 'Real opponent (not the house)', included: false },
       { label: 'Stakes held per match', included: true },
-      { label: 'Dual-source result verification', included: false },
-      { label: 'Instant settlement', included: false },
+      { label: 'Independent referee on every match', included: false },
       { label: 'Dispute resolution', included: false },
       { label: 'Player community', included: false },
     ],
@@ -29,8 +27,7 @@ const COMPARISON_COLUMNS = [
     items: [
       { label: 'Real opponent (not the house)', included: true },
       { label: 'Stakes held per match', included: true },
-      { label: 'Dual-source result verification', included: true },
-      { label: 'Instant settlement', included: true },
+      { label: 'Independent referee on every match', included: true },
       { label: 'Dispute resolution', included: true },
       { label: 'Player community', included: true },
     ],

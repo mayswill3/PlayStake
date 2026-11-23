@@ -5,22 +5,22 @@ const PILLARS = [
   {
     icon: <UserCheck size={24} strokeWidth={1.5} />,
     title: 'KYC & Age Verification',
-    body: 'All players will verify their identity and confirm they are 18 or older before any real-money play is enabled. PlayStake uses industry-standard verification providers.',
+    body: 'PlayStake is only for people aged 21 or over who live in England, Scotland or Wales. Every player verifies their identity before they can deposit, withdraw or stake.',
   },
   {
     icon: <SlidersHorizontal size={24} strokeWidth={1.5} />,
-    title: 'Stake Limits & Controls',
-    body: 'Players can set daily, weekly, or per-match stake limits. Limits can always be lowered instantly; increases require a 48-hour cooling period.',
+    title: 'Deposit Limits & Breaks',
+    body: 'Set daily, weekly and monthly deposit limits. Lowering a limit applies straight away; raising one takes 24 hours. Take a break or self-exclude at any time.',
   },
   {
     icon: <ShieldCheck size={24} strokeWidth={1.5} />,
     title: 'Anti-Cheat & Fairness',
-    body: 'Results are validated via two independent sources. Match logs are stored for dispute review. Accounts found manipulating results are permanently suspended.',
+    body: 'An independent referee watches both players’ streams and records every result. Matches are recorded for dispute review. Cheating can cost you the match, your winnings and your account.',
   },
   {
     icon: <Scale size={24} strokeWidth={1.5} />,
     title: 'Dispute Resolution',
-    body: 'Either player can raise a dispute within 24 hours of a result. Our team reviews game logs and evidence, aiming to resolve all disputes within 24 hours.',
+    body: 'Either player can dispute the referee’s call within 15 minutes, and nothing is paid out meanwhile. Our team reviews both streams, the match chat and the referee’s notes.',
   },
 ] as const;
 

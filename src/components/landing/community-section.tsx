@@ -1,31 +1,27 @@
-import { Lock, Users, Trophy, Eye, MessageCircle } from 'lucide-react';
+import { Swords, Bell, Eye, MessageCircle } from 'lucide-react';
 import { EyebrowPill, GlowCard, IconTile } from '@/components/ui/playstake';
 
+// Only features that exist today. Add a card when a feature ships, not before.
 const FEATURES = [
   {
-    icon: <Lock size={24} strokeWidth={1.5} />,
-    title: 'Private Challenges',
-    description: 'Challenge a friend directly. Set the stake, send a link.',
+    icon: <Swords size={24} strokeWidth={1.5} />,
+    title: 'Live Challenges',
+    description: 'Find a player streaming your game on Kick and send a challenge.',
   },
   {
-    icon: <Users size={24} strokeWidth={1.5} />,
-    title: 'Friends & Rivals',
-    description: 'Add players, track their form, rematch whenever.',
-  },
-  {
-    icon: <Trophy size={24} strokeWidth={1.5} />,
-    title: 'Leaderboards',
-    description: 'Global, game-specific, and friends-only rankings.',
+    icon: <Bell size={24} strokeWidth={1.5} />,
+    title: 'Follow Players',
+    description: 'Follow the players you rate and get an alert when they go live.',
   },
   {
     icon: <Eye size={24} strokeWidth={1.5} />,
-    title: 'Watch Rooms',
-    description: 'Spectate live matches. Stake on the outcome if you want.',
+    title: 'Watch Live',
+    description: 'Spectate refereed matches, with both players and the referee live on Kick.',
   },
   {
     icon: <MessageCircle size={24} strokeWidth={1.5} />,
-    title: 'Live Chat',
-    description: 'In-match banter, post-match debrief, community threads.',
+    title: 'Match Chat & Voice',
+    description: 'Built-in voice for both players and the referee, plus live chat for spectators.',
   },
 ] as const;
 
@@ -41,12 +37,12 @@ export function CommunitySection() {
             <span className="block ps-gradient-text">By Players.</span>
           </h2>
           <p className="mt-3 text-ps-muted dark:text-ps-muted-on-dark max-w-lg mx-auto">
-            Build rivalries. Grow your rep. Watch your friends lose their money.
+            Find your rivals, follow their streams and watch the matches live.
           </p>
         </div>
 
-        {/* Feature cards — 5-column on lg, 2-column + 3 on sm */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        {/* Feature cards — 4-column on lg, 2-column on sm */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {FEATURES.map(({ icon, title, description }) => (
             <GlowCard key={title} padding="md" glow="subtle" className="flex flex-col items-center text-center">
               <IconTile icon={icon} size="sm" className="mb-3" />

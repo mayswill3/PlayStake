@@ -22,7 +22,7 @@ const HOW_IT_WORKS_STEPS = [
 const FAQS = [
   {
     q: 'When will the AI Referee launch?',
-    a: 'It is in development now. Before it settles any real match it will run in shadow mode alongside our existing verification, and it goes live only once its decisions match confirmed outcomes across historical matches. Until then, every match is verified the way it is today: independent result reports from the game server and the player’s client, with human referees and reviewers handling anything that doesn’t line up.',
+    a: 'It is in development now. Before it settles any real match it will run in shadow mode alongside our existing verification, and it goes live only once its decisions match confirmed outcomes across historical matches. Until then, every match is decided the way it is today: an independent human referee watches both players’ streams and records the result, and our team reviews any call that is disputed.',
   },
   {
     q: 'Will the AI be able to make a wrong call?',
@@ -34,7 +34,7 @@ const FAQS = [
   },
   {
     q: 'What happens if there is a dispute after AI settlement?',
-    a: 'Players will be able to file a dispute within 24 hours of settlement, exactly as they can today. The full AI audit log will be pulled into the review. If the log confirms the decision was correct, the dispute is closed. If a data error is found, funds are adjusted accordingly.',
+    a: 'Players will be able to dispute an AI decision before anything is paid out, just as they can dispute a human referee’s call today (within 15 minutes of the result). The full AI audit log will be pulled into the review. If the log confirms the decision was correct, the dispute is closed. If a data error is found, the result is corrected.',
   },
   {
     q: 'Who will be able to see the audit log?',
@@ -99,7 +99,7 @@ export default function AiRefereePage() {
         <div className="rounded-2xl border border-themed bg-card p-6 sm:p-7">
           <p className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: '#22d3ee' }}>How matches are verified today</p>
           <p className="text-sm text-fg-secondary leading-relaxed">
-            The AI Referee is not yet running on PlayStake. Right now, every match is verified by two independent result reports — one from the game server and one from the player&apos;s client — and any mismatch automatically opens a dispute held by a human reviewer before funds move. Human referees cover matches where live judgement matters. The AI Referee will be added on top of this system, not in place of it.
+            The AI Referee is not yet running on PlayStake. Right now, every match is decided by an independent human referee who watches both players&apos; Kick streams and records the result. Either player can dispute the call within 15 minutes, and our team reviews it before any money moves. The AI Referee will be added on top of this system, not in place of it.
           </p>
         </div>
 

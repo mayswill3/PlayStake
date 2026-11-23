@@ -22,7 +22,7 @@ export const metadata: Metadata = createPublicMetadata({
 const STEPS_BEFORE_FORK = [
   {
     num: '01',
-    title: 'Send a Bet Request',
+    title: 'Send a Challenge',
     icon: Send,
     accent: '#22c55e',
     accentBg: 'rgba(34,197,94,0.12)',
@@ -47,13 +47,13 @@ const STEPS_BEFORE_FORK = [
     accent: '#10b981',
     accentBg: 'rgba(16,185,129,0.12)',
     description:
-      'Both players launch the game on their preferred platform. PlayStake runs in the background on your phone, tablet, or browser with no need to switch devices mid-match.',
-    chips: ['TV, console, mobile, or PC', 'Keep PlayStake open in background', 'Fund your wallet before you start'],
+      'Both players launch the game on PlayStation 5, Xbox Series X|S or PC and stream their own screen on Kick. Keep PlayStake open on your phone or in a browser to follow the match.',
+    chips: ['PS5, Xbox Series X|S or PC', 'Stream your own screen on Kick', 'Agree any settings on stream'],
   },
 ];
 
 const AI_CHIPS = ['Deterministic rules engine', 'Settles in seconds', 'In development — not yet live'];
-const HUMAN_CHIPS = ['Live match spectator', 'Manual confirmation', 'Avg. match found in under 5 mins'];
+const HUMAN_CHIPS = ['Watches both streams live', 'Records the result with notes', 'Refunded if no referee joins in 10 mins'];
 
 const STEP_06 = {
   num: '06',
@@ -63,7 +63,7 @@ const STEP_06 = {
   accentBg: 'rgba(16,185,129,0.12)',
   description:
     'Once the game ends, the referee confirms the final result. After the 15-minute dispute window, the winner\'s payout lands in their PlayStake wallet.',
-  chips: ['Winner paid instantly', 'Disputes handled within 24 hrs', 'Disconnect protection included'],
+  chips: ['15-minute dispute window', 'Paid automatically once it closes', 'Disconnect protection included'],
 };
 
 // ---------------------------------------------------------------------------
@@ -146,12 +146,12 @@ function PageHero() {
             className="bg-clip-text text-transparent"
             style={{ backgroundImage: 'linear-gradient(135deg, #22c55e 0%, #10b981 100%)' }}
           >
-            cash
+            result
           </span>
           {', every step explained.'}
         </h1>
         <p className="mt-6 text-lg text-fg-secondary max-w-xl mx-auto">
-          PlayStake handles the entire wagering flow, from the initial challenge through referee assignment and instant payout. Here is exactly how it works.
+          PlayStake handles the entire wagering flow, from the initial challenge through referee assignment and payout. Here is exactly how it works.
         </p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
           <div className="flex items-center gap-2 text-sm text-fg-secondary">
@@ -161,12 +161,12 @@ function PageHero() {
           <div className="hidden sm:block w-px h-4 bg-border-themed" />
           <div className="flex items-center gap-2 text-sm text-fg-secondary">
             <CheckCircle2 size={15} className="text-brand-600" />
-            Dual-source verification
+            Independent referee
           </div>
           <div className="hidden sm:block w-px h-4 bg-border-themed" />
           <div className="flex items-center gap-2 text-sm text-fg-secondary">
             <TrendingUp size={15} className="text-brand-600" />
-            Instant payouts
+            Automatic payouts
           </div>
         </div>
       </div>
@@ -190,7 +190,7 @@ function StepsTimeline() {
         {/* Connector into fork */}
         <Connector accent="rgba(6,182,212,0.3)" />
 
-        {/* Step 04 — Select Referee */}
+        {/* Step 04 — A referee takes the match */}
         <div className="flex gap-4 items-start">
           <div className="flex flex-col items-center flex-shrink-0">
             <StepBadge num="04" accent="#06b6d4" />
@@ -204,12 +204,12 @@ function StepsTimeline() {
                 <Shield size={20} strokeWidth={2} />
               </div>
               <div>
-                <h3 className="font-display text-lg font-bold text-fg">Select Your Referee</h3>
-                <p className="text-xs text-fg-muted">Both players must agree before the match starts</p>
+                <h3 className="font-display text-lg font-bold text-fg">A Referee Takes the Match</h3>
+                <p className="text-xs text-fg-muted">No referee within 10 minutes? Both stakes are refunded</p>
               </div>
             </div>
             <p className="text-fg-secondary text-sm leading-relaxed">
-              Before play begins, both players agree how the match will be monitored. Today that means a verified human referee alongside automatic dual-source result checks — an instant AI referee is in development and will become an option here once it launches.
+              An independent referee approved for your game claims the match, checks both players are live on Kick playing the declared game, and starts it. Today every match has a verified human referee who watches both players’ streams and records the result. An AI referee is in development for other games; EA SPORTS FC 27 and Tekken 8 stay with human referees.
             </p>
           </div>
         </div>
@@ -271,7 +271,7 @@ function StepsTimeline() {
                 </div>
                 <h4 className="font-display text-base font-bold text-fg mb-1">Human Referee</h4>
                 <p className="text-sm text-fg-secondary leading-relaxed flex-1 mb-4">
-                  A verified human referee is matched to your game. They join the lobby and confirm when both players are ready to start.
+                  A referee approved for your game claims the match, goes live on their own Kick channel, and starts it once both players are ready.
                 </p>
                 <ul className="space-y-1.5">
                   {HUMAN_CHIPS.map((c) => (
@@ -311,10 +311,10 @@ function PageCta() {
           Ready to play?
         </div>
         <h2 className="font-display text-3xl sm:text-4xl font-bold text-fg">
-          Your first bet is one challenge away.
+          Your first match is one challenge away.
         </h2>
         <p className="mt-4 text-fg-secondary">
-          Create your account, fund your wallet, and challenge anyone to a match in under two minutes.
+          Create your account, verify your identity and connect Kick, then challenge a player who is live on your game.
         </p>
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
           <Link
@@ -338,13 +338,16 @@ function PageCta() {
           </div>
           <div className="flex items-center gap-2 text-sm text-fg-muted">
             <CheckCircle2 size={14} className="text-brand-600" />
-            Instant payouts
+            Automatic payouts
           </div>
           <div className="flex items-center gap-2 text-sm text-fg-muted">
             <Shield size={14} className="text-brand-600" />
             Dispute protection
           </div>
         </div>
+        <p className="mt-6 text-xs text-fg-muted">
+          PlayStake is in a test beta. No real-money wagering takes place yet. 21+ only.
+        </p>
       </div>
     </section>
   );
