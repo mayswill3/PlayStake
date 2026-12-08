@@ -8,6 +8,7 @@ import { errorResponse, ValidationError, ConflictError } from "../../../../lib/e
 import { AuthTokenType } from "../../../../../generated/prisma/client";
 import { issueAuthToken } from "../../../../lib/auth/tokens";
 import { sendVerificationEmail } from "../../../../lib/email/resend";
+import { emailRegistrationAlert } from "../../../../lib/email/events";
 import { MINIMUM_AGE_YEARS, ageInYears } from "../../../../lib/kyc/constants";
 import { registerRateLimit } from "../../../../lib/middleware/rate-limit";
 import { generateUsername } from "../../../../lib/users/username";
@@ -85,6 +86,13 @@ export async function POST(request: NextRequest) {
         emailError,
       );
     }
+
+    await emailRegistrationAlert({
+      id: user.id,
+      email: user.email,
+      displayName: user.displayName,
+      method: "email",
+    });
 
     return NextResponse.json(
       {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/client';
 import { queueBetaConfirmation } from '@/lib/beta/list';
+import { emailBetaSignupAlert } from '@/lib/email/events';
 import { errorResponse } from '@/lib/errors';
 import { betaSignupRateLimit } from '@/lib/middleware/rate-limit';
 import { validateBody } from '@/lib/middleware/validate';
@@ -39,6 +40,7 @@ export async function POST(request: NextRequest) {
     });
 
     await queueBetaConfirmation(signup, `beta-signup-${signup.id}`);
+    await emailBetaSignupAlert(signup);
 
     return NextResponse.json(
       { message: 'Beta access request saved' },

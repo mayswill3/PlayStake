@@ -5,6 +5,7 @@ import { createSession } from "../../../../../lib/auth/session";
 import { getOrCreatePlayerAccount } from "../../../../../lib/ledger/accounts";
 import { getClientIp } from "../../../../../lib/middleware/rate-limit";
 import { generateUsername } from "@/lib/users/username";
+import { emailRegistrationAlert } from "@/lib/email/events";
 
 export async function GET(request: NextRequest) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
@@ -107,6 +108,12 @@ export async function GET(request: NextRequest) {
         });
 
         userId = newUser.id;
+        await emailRegistrationAlert({
+          id: newUser.id,
+          email: newUser.email,
+          displayName: newUser.displayName,
+          method: "Google",
+        });
       }
     }
 

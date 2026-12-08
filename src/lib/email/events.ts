@@ -14,6 +14,7 @@ import type { TxClient } from "@/lib/db/client";
 import { dollarsToCents } from "@/lib/utils/money";
 import { formatCents } from "@/lib/utils/format";
 import { STAFF_INBOX, queueEmail, queueEmailSafely } from "./outbox";
+import { appUrl } from "./layout";
 
 type Money = Decimal | string | number;
 
@@ -550,6 +551,86 @@ export async function emailAdminAlert(input: {
     dedupeKey: `admin-${input.key}`,
     toEmail: to,
     payload: { title: input.title, detail: input.detail, url: input.url ?? null },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Sign-up alerts: staff hear about each new beta-list sign-up and account
+// ---------------------------------------------------------------------------
+
+/** Who gets sign-up alerts in production when EMAIL_SIGNUP_ALERTS is unset. */
+const SIGNUP_ALERT_DEFAULT = ["william.mays@playstake.org", "charles.gordon@playstake.org"];
+
+/**
+ * EMAIL_SIGNUP_ALERTS is a comma-separated list; set it to "" to turn the
+ * alerts off. Unset, production uses SIGNUP_ALERT_DEFAULT and anywhere else
+ * sends nothing, so local sign-ups and tests never email staff.
+ */
+export function signupAlertRecipients(): string[] {
+  const configured = process.env.EMAIL_SIGNUP_ALERTS;
+  if (configured === undefined) {
+    return process.env.NODE_ENV === "production" ? SIGNUP_ALERT_DEFAULT : [];
+  }
+  return configured
+    .split(",")
+    .map((address) => address.trim())
+    .filter(Boolean);
+}
+
+/**
+ * One alert per recipient. `key` names the sign-up, so a retried or repeated
+ * request never alerts twice. Never throws: the sign-up is already saved.
+ */
+async function emailSignupAlert(input: {
+  key: string;
+  title: string;
+  detail: string;
+  url: string;
+}): Promise<void> {
+  for (const to of signupAlertRecipients()) {
+    await queueEmailSafely({
+      template: "admin.alert",
+      dedupeKey: `signup-alert-${input.key}-${to.toLowerCase()}`,
+      toEmail: to,
+      payload: { title: input.title, detail: input.detail, url: input.url },
+    });
+  }
+}
+
+export async function emailBetaSignupAlert(signup: {
+  id: string;
+  email: string;
+  name: string | null;
+  playerType: string;
+  game: string | null;
+  source: string | null;
+  campaign: string | null;
+}): Promise<void> {
+  const from = [signup.source, signup.campaign].filter(Boolean).join(" / ");
+  await emailSignupAlert({
+    key: `beta-${signup.id}`,
+    title: `New beta sign-up: ${signup.name ?? signup.email}`,
+    detail: [
+      signup.email,
+      signup.playerType,
+      signup.game ? `plays ${signup.game}` : "no game given",
+      from ? `came from ${from}` : "no campaign source",
+    ].join(" · "),
+    url: appUrl("/admin/beta-signups"),
+  });
+}
+
+export async function emailRegistrationAlert(user: {
+  id: string;
+  email: string;
+  displayName: string;
+  method: "email" | "Google";
+}): Promise<void> {
+  await emailSignupAlert({
+    key: `user-${user.id}`,
+    title: `New account: ${user.displayName}`,
+    detail: `${user.email} · signed up with ${user.method}`,
+    url: appUrl(`/admin/users/${user.id}`),
   });
 }
 
