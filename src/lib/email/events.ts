@@ -535,15 +535,6 @@ export async function emailKickConnectionChanged(input: {
   });
 }
 
-export async function emailBetaSignup(email: string, name: string, signupId: string): Promise<void> {
-  await queueEmailSafely({
-    template: "beta.signup-received",
-    dedupeKey: `beta-signup-${signupId}`,
-    toEmail: email,
-    payload: { name },
-  });
-}
-
 /** Ops alerts to EMAIL_ADMIN (in production, the staff inbox if unset). */
 export async function emailAdminAlert(input: {
   key: string;

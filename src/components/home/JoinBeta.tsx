@@ -9,6 +9,7 @@ import { FaqList } from '@/components/landing/faq';
 import { BETA_FAVOURITE_GAMES } from '@/lib/games/catalogue';
 import type { FaqItem } from '@/lib/faq';
 import { trackEvent } from '@/lib/analytics';
+import { currentUtm } from '@/lib/beta/links';
 
 const BEFORE_YOU_JOIN: FaqItem[] = [
   {
@@ -29,7 +30,7 @@ const BEFORE_YOU_JOIN: FaqItem[] = [
   {
     id: 'beta-who',
     q: 'Who can join?',
-    a: 'Anyone aged 21 or over who lives in England, Scotland or Wales. When real-money play launches, you will need to verify your identity before you can deposit or play.',
+    a: 'Anyone aged 21 or over who lives in England, Scotland or Wales. You verify your identity once, before your first match.',
     links: [{ href: '/faq', label: 'All questions' }],
   },
 ];
@@ -62,7 +63,7 @@ export function JoinBeta() {
       const res = await fetch('/api/beta-signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, consent, ...(game ? { game } : {}) }),
+        body: JSON.stringify({ email, consent, ...(game ? { game } : {}), ...currentUtm() }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -165,7 +166,7 @@ export function JoinBeta() {
                 {state === 'sending' ? 'Joining…' : 'Join the beta'}
               </button>
               <p className="text-xs text-ps-muted dark:text-ps-muted-on-dark">
-                Test beta only. No real-money wagering. 21+. Unsubscribe at any time.
+                Test beta only. No real-money wagering. 21+ and England, Scotland or Wales only. Unsubscribe at any time.
               </p>
             </form>
           )}

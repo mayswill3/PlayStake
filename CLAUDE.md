@@ -78,7 +78,7 @@ API routes compose middleware for `auth`, `rate-limit` (Redis-backed), `idempote
 
 ### Background workers (`src/workers/`, `src/lib/jobs/`)
 
-A **separate process** from the web app (`npm run workers`, `Procfile` `worker:`). `src/workers/index.ts` boots all workers and calls `registerSchedules()`. Queues/connection live in `src/lib/jobs/queue.ts` (shared IORedis, 3 attempts, exponential backoff); schedules and job-name constants in `schedules.ts` / `types.ts`. Workers: settlement, consent-expiry, bet-expiry, webhook-delivery, unverified-result, anomaly-detection, dispute-escalation, ledger-audit, lobby-expiry. Time-sensitive state transitions (expiry, settlement, escalation) belong in workers, not request handlers.
+A **separate process** from the web app (`npm run workers`, `Procfile` `worker:`). `src/workers/index.ts` boots all workers and calls `registerSchedules()`. Queues/connection live in `src/lib/jobs/queue.ts` (shared IORedis, 3 attempts, exponential backoff); schedules and job-name constants in `schedules.ts` / `types.ts`. Workers: settlement, consent-expiry, bet-expiry, webhook-delivery, unverified-result, anomaly-detection, dispute-escalation, ledger-audit, lobby-expiry, onboarding-reminders (daily: players who registered but haven't connected Kick, at most twice). Time-sensitive state transitions (expiry, settlement, escalation) belong in workers, not request handlers.
 
 ### Lobby / matchmaking (`src/lib/lobby/`)
 

@@ -11,7 +11,9 @@
 // on a break, registered with GAMSTOP, or with a restricted account.
 //
 // `marketing: true` marks promotional email. It additionally needs the
-// user's explicit marketing consent. (Today only follow.streamer-live.)
+// user's explicit marketing consent. (follow.streamer-live, and
+// beta.access-open, which goes to the beta list: people who ticked "Send me
+// beta updates" and have no account; its sender filters the list itself.)
 // =============================================================================
 
 import { appUrl, renderHtml, renderText, type EmailLayoutInput } from './layout';
@@ -20,6 +22,8 @@ export interface RenderedEmail {
   subject: string;
   html: string;
   text: string;
+  /** Extra mail headers, e.g. List-Unsubscribe. */
+  headers?: Record<string, string>;
 }
 
 interface TemplateDefinition<P> {
@@ -27,6 +31,8 @@ interface TemplateDefinition<P> {
   marketing?: boolean;
   subject: (payload: P) => string;
   content: (payload: P) => EmailLayoutInput;
+  /** The one-click unsubscribe URL (RFC 8058), when the email offers one. */
+  oneClickUnsubscribe?: (payload: P) => string | null;
 }
 
 /** Payloads are stored as JSON, so every field must survive a round trip. */
@@ -96,7 +102,21 @@ type Payloads = {
   };
   // --- Other --------------------------------------------------------------
   'kick.connection-changed': { name: string; channel: string; connected: boolean };
-  'beta.signup-received': { name: string };
+  // --- Beta list and onboarding -------------------------------------------
+  /**
+   * `next` picks what the email points to: 'register' (the beta is open, make
+   * an account), 'open-app' (they already have one), or nothing (no account
+   * link: investors and partners, and rows queued before the funnel existed).
+   */
+  'beta.signup-received': {
+    name: string;
+    next?: 'register' | 'open-app';
+    unsubscribeToken?: string;
+  };
+  /** To people already on the beta list who haven't made an account. */
+  'beta.access-open': { name: string; unsubscribeToken: string };
+  /** Registered, but no Kick channel connected yet (sent at most twice). */
+  'onboarding.finish-setup': { name: string; needsId: boolean; reminder: 1 | 2 };
   // --- Follows (marketing: needs consent) --------------------------------
   'follow.streamer-live': { name: string; streamerName: string; gameName: string | null; channelSlug: string };
   // --- Admin (to the ops inbox, not players) ------------------------------
@@ -107,6 +127,28 @@ export type EmailTemplateName = keyof Payloads;
 export type EmailPayload<N extends EmailTemplateName> = Payloads[N];
 
 const bets = (betId: string) => appUrl(`/bets/${betId}`);
+
+/** The page link people click, and the URL mail providers POST to directly. */
+export function betaUnsubscribeUrls(token: string): { page: string; oneClick: string } {
+  const query = `token=${encodeURIComponent(token)}`;
+  return {
+    page: appUrl(`/beta/unsubscribe?${query}`),
+    oneClick: appUrl(`/api/beta-signup/unsubscribe?${query}`),
+  };
+}
+
+/** Everything between joining the list and a first match, in order. */
+export const BETA_SETUP_STEPS = [
+  'Create your account and verify your email.',
+  'Verify your ID. You must be 21 or over and live in England, Scotland or Wales.',
+  'Connect your Kick channel.',
+  'Go live on Kick with your game and take a challenge.',
+];
+
+const BETA_WHY_RECEIVED =
+  'You received this because this email address was entered on playstake.org. If that was not you, you can ignore this email and we will not contact you again.';
+const BETA_ADD_CONTACT = 'To make sure our emails reach you, add support@playstake.org to your contacts.';
+const BETA_TEST_MONEY = 'The beta uses test money only: no real money is involved.';
 
 const TEMPLATES: { [N in EmailTemplateName]: TemplateDefinition<Payloads[N]> } = {
   // ---------------------------------------------------------------- account
@@ -604,19 +646,97 @@ const TEMPLATES: { [N in EmailTemplateName]: TemplateDefinition<Payloads[N]> } =
     }),
   },
   // Kept plain and transactional (no offers or hype) so mail providers
-  // treat it as the confirmation it is, not marketing.
+  // treat it as the confirmation it is, not marketing. It does point to the
+  // next step, because the beta is open and that is what they signed up for.
   'beta.signup-received': {
     essential: true,
     subject: () => 'Your PlayStake beta sign-up',
+    content: (p) => {
+      const unsubscribeUrl = p.unsubscribeToken ? betaUnsubscribeUrls(p.unsubscribeToken).page : undefined;
+      if (p.next === 'register') {
+        return {
+          eyebrow: 'Beta sign-up',
+          heading: 'Your sign-up is confirmed',
+          name: p.name,
+          paragraphs: [
+            `Thanks for signing up for the PlayStake beta. The beta is open, so you can create your account now. ${BETA_TEST_MONEY}`,
+            'Four steps to your first match:',
+          ],
+          steps: BETA_SETUP_STEPS,
+          cta: { label: 'Create your account', url: appUrl('/register') },
+          closing: [BETA_WHY_RECEIVED, BETA_ADD_CONTACT],
+          unsubscribeUrl,
+        };
+      }
+      if (p.next === 'open-app') {
+        return {
+          eyebrow: 'Beta sign-up',
+          heading: 'Your sign-up is confirmed',
+          name: p.name,
+          paragraphs: [
+            'Thanks for signing up for the PlayStake beta. You already have a PlayStake account with this email address, so you can sign in and carry on from where you left off.',
+          ],
+          cta: { label: 'Open PlayStake', url: appUrl('/dashboard') },
+          closing: [BETA_WHY_RECEIVED, BETA_ADD_CONTACT],
+          unsubscribeUrl,
+        };
+      }
+      return {
+        eyebrow: 'Beta sign-up',
+        heading: 'Your sign-up is confirmed',
+        name: p.name,
+        paragraphs: [
+          'Thanks for signing up for the PlayStake beta. We will email you at this address when your access is ready.',
+          BETA_WHY_RECEIVED,
+          BETA_ADD_CONTACT,
+        ],
+        unsubscribeUrl,
+      };
+    },
+    oneClickUnsubscribe: (p) => (p.unsubscribeToken ? betaUnsubscribeUrls(p.unsubscribeToken).oneClick : null),
+  },
+  'beta.access-open': {
+    essential: false,
+    marketing: true,
+    subject: () => 'The PlayStake beta is open',
     content: (p) => ({
-      eyebrow: 'Beta sign-up',
-      heading: 'Your sign-up is confirmed',
+      eyebrow: 'Beta access',
+      heading: 'Your beta access is ready',
       name: p.name,
       paragraphs: [
-        'Thanks for signing up for the PlayStake beta. We will email you at this address when your access is ready.',
-        'You received this because this email address was entered on playstake.org. If that was not you, you can ignore this email and we will not contact you again.',
-        'To make sure our emails reach you, add support@playstake.org to your contacts.',
+        `You signed up for the PlayStake beta, and it is now open. Create your account to get started. ${BETA_TEST_MONEY}`,
+        'Four steps to your first match:',
       ],
+      steps: BETA_SETUP_STEPS,
+      cta: { label: 'Create your account', url: appUrl('/register') },
+      closing: ['You received this because you asked for PlayStake beta updates on playstake.org.'],
+      unsubscribeUrl: betaUnsubscribeUrls(p.unsubscribeToken).page,
+    }),
+    oneClickUnsubscribe: (p) => betaUnsubscribeUrls(p.unsubscribeToken).oneClick,
+  },
+  // About finishing their own account setup, so it isn't treated as
+  // marketing, but it is optional: it respects the email preference and is
+  // never sent to anyone self-excluded, on a break or on GAMSTOP.
+  'onboarding.finish-setup': {
+    essential: false,
+    subject: (p) =>
+      p.reminder === 1 ? 'Connect Kick to play your first match' : 'Your PlayStake account is nearly ready',
+    content: (p) => ({
+      eyebrow: 'Next step',
+      heading: p.reminder === 1 ? 'Connect your Kick channel' : 'Your account is nearly ready',
+      name: p.name,
+      paragraphs: [
+        'Every PlayStake match is played live on Kick, so your Kick channel needs to be connected before you can send or take a challenge.',
+        "Here's what's left:",
+      ],
+      steps: [
+        ...(p.needsId ? ['Verify your ID.'] : []),
+        'Connect your Kick channel.',
+        'Go live on Kick with your game and take a challenge.',
+      ],
+      cta: { label: 'Finish setting up', url: appUrl('/dashboard') },
+      closing: ['No Kick account yet? You can make one for free at kick.com, then connect it from your dashboard.'],
+      optional: true,
     }),
   },
   'admin.alert': {
@@ -651,10 +771,19 @@ export function renderEmail<N extends EmailTemplateName>(
 ): RenderedEmail {
   const definition = TEMPLATES[template] as TemplateDefinition<Payloads[N]>;
   const content = definition.content(payload);
+  const oneClick = definition.oneClickUnsubscribe?.(payload);
   return {
     subject: definition.subject(payload),
     html: renderHtml(content),
     text: renderText(content),
+    ...(oneClick
+      ? {
+          headers: {
+            'List-Unsubscribe': `<${oneClick}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          },
+        }
+      : {}),
   };
 }
 

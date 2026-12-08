@@ -9,6 +9,19 @@ import {
 // Public early-access signup
 // ---------------------------------------------------------------------------
 
+/**
+ * A utm_* value from the link a visitor arrived by. Anything unexpected is
+ * dropped rather than rejected: a mangled tracking link must never stop
+ * someone joining the list.
+ */
+const utmValue = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9._-]{1,50}$/)
+  .optional()
+  .catch(undefined);
+
 export const betaSignupSchema = z.object({
   // Name and game are optional: the homepage form asks only for an email,
   // an optional game and consent.
@@ -29,6 +42,9 @@ export const betaSignupSchema = z.object({
   consent: z
     .boolean()
     .refine((value) => value, "Consent is required to join the beta list"),
+  utmSource: utmValue,
+  utmMedium: utmValue,
+  utmCampaign: utmValue,
 });
 
 // ---------------------------------------------------------------------------

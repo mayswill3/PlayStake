@@ -98,6 +98,11 @@ const SCHEDULES: ScheduleEntry[] = [
     jobName: "voice-room-sweep",
     every: 60_000, // close voice rooms of finished matches
   },
+  {
+    queueName: QUEUE_NAMES.ONBOARDING_REMINDERS,
+    jobName: "onboarding-reminders",
+    pattern: "0 10 * * *", // daily at 10:00 UTC, not overnight
+  },
 ];
 
 // ---------------------------------------------------------------------------

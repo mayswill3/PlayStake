@@ -9,6 +9,7 @@ import {
   BETA_FAVOURITE_GAMES,
 } from '@/lib/games/catalogue';
 import { trackEvent } from '@/lib/analytics';
+import { currentUtm } from '@/lib/beta/links';
 
 type FormState = {
   name: string;
@@ -45,6 +46,7 @@ export function BetaSignup() {
           game: form.game,
           playerType: form.type,
           consent: form.consent,
+          ...currentUtm(),
         }),
       });
 
@@ -254,7 +256,8 @@ export function BetaSignup() {
               </PSButton>
 
               <p className="text-center text-xs text-ps-muted-on-dark">
-                Beta updates only. You can unsubscribe at any time.
+                21+ and England, Scotland or Wales only. Beta updates only. You
+                can unsubscribe at any time.
               </p>
             </form>
           </DarkGlowCard>

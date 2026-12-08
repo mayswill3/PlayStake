@@ -70,7 +70,7 @@ const dataRows = [
   ],
   [
     <strong key="beta">Beta and launch updates</strong>,
-    'Name, email address, favourite game, participant type and the time you consented when you request beta access.',
+    'Name, email address, favourite game, participant type and the time you consented when you request beta access, plus which of our links brought you to the form (for example our Instagram or TikTok profile), when the link says so.',
   ],
 ];
 

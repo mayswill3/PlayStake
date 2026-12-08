@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/client';
-import { emailBetaSignup } from '@/lib/email/events';
+import { queueBetaConfirmation } from '@/lib/beta/list';
 import { errorResponse } from '@/lib/errors';
 import { betaSignupRateLimit } from '@/lib/middleware/rate-limit';
 import { validateBody } from '@/lib/middleware/validate';
@@ -22,17 +22,23 @@ export async function POST(request: NextRequest) {
         game: input.game ?? null,
         playerType: input.playerType,
         consentedAt,
+        source: input.utmSource ?? null,
+        medium: input.utmMedium ?? null,
+        campaign: input.utmCampaign ?? null,
       },
-      // Don't wipe details given earlier when the short form is used later.
+      // Don't wipe details given earlier when the short form is used later,
+      // and keep the source they first came from. Signing up again is fresh
+      // consent, so it undoes an earlier unsubscribe.
       update: {
         ...(input.name ? { name: input.name } : {}),
         ...(input.game ? { game: input.game } : {}),
         playerType: input.playerType,
         consentedAt,
+        unsubscribedAt: null,
       },
     });
 
-    await emailBetaSignup(input.email, signup.name ?? '', signup.id);
+    await queueBetaConfirmation(signup, `beta-signup-${signup.id}`);
 
     return NextResponse.json(
       { message: 'Beta access request saved' },

@@ -973,6 +973,18 @@ model BetaSignup {
   consentedAt    DateTime  @map("consented_at")
   /// Set when they opt out; no further updates are sent.
   unsubscribedAt DateTime? @map("unsubscribed_at")
+  /// Secret for the unsubscribe link in beta emails. Random, never shown
+  /// anywhere else, so the link can't be guessed from the email address.
+  unsubscribeToken String  @unique @default(dbgenerated("gen_random_uuid()")) @map("unsubscribe_token") @db.Uuid
+  /// Where the sign-up came from: the utm_source / utm_medium / utm_campaign
+  /// on the link they arrived by (e.g. instagram / social / bio). First touch:
+  /// a later sign-up with the same email doesn't overwrite it.
+  source         String?   @db.VarChar(50)
+  medium         String?   @db.VarChar(50)
+  campaign       String?   @db.VarChar(50)
+  /// When we emailed them a link to create their account (in the sign-up
+  /// confirmation, or the beta-access email sent to people already on the list).
+  invitedAt      DateTime? @map("invited_at")
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 

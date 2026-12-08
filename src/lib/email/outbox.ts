@@ -44,12 +44,13 @@ export interface QueueEmailInput<N extends EmailTemplateName> {
  * Skips silently when there's no address to send to, and for any
  * non-essential email when the user has turned optional emails off or must
  * not be contacted (see mayReceiveOptionalEmail). Duplicate dedupeKeys are
- * ignored, so a retried worker job never sends twice.
+ * ignored, so a retried worker job never sends twice. Resolves true when a
+ * row was written, false when the email was skipped or already queued.
  */
 export async function queueEmail<N extends EmailTemplateName>(
   input: QueueEmailInput<N>,
   tx?: TxClient,
-): Promise<void> {
+): Promise<boolean> {
   const client = (tx ?? prisma) as TxClient;
 
   let toEmail = input.toEmail;
@@ -64,14 +65,14 @@ export async function queueEmail<N extends EmailTemplateName>(
         gamstopStatus: true,
       },
     });
-    if (!user) return;
+    if (!user) return false;
     if (!isEssential(input.template) && !(await mayReceiveOptionalEmail(input.userId, user))) {
-      return;
+      return false;
     }
-    if (isMarketing(input.template) && !user.marketingConsent) return;
+    if (isMarketing(input.template) && !user.marketingConsent) return false;
     toEmail = user.email;
   }
-  if (!toEmail) return;
+  if (!toEmail) return false;
 
   try {
     await client.emailOutbox.create({
@@ -83,9 +84,10 @@ export async function queueEmail<N extends EmailTemplateName>(
         dedupeKey: input.dedupeKey,
       },
     });
+    return true;
   } catch (error) {
     // Unique violation on dedupeKey: this email is already queued or sent.
-    if ((error as { code?: string }).code === "P2002") return;
+    if ((error as { code?: string }).code === "P2002") return false;
     throw error;
   }
 }
@@ -146,6 +148,7 @@ async function deliver(input: {
   subject: string;
   html: string;
   text: string;
+  headers?: Record<string, string>;
   idempotencyKey: string;
 }): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
@@ -165,6 +168,7 @@ async function deliver(input: {
       subject: input.subject,
       html: input.html,
       text: input.text,
+      ...(input.headers ? { headers: input.headers } : {}),
     }),
   });
 
@@ -220,6 +224,7 @@ export async function flushEmailOutbox(limit = 25): Promise<OutboxFlushResult> {
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,
+        headers: rendered.headers,
         idempotencyKey: row.dedupeKey,
       });
       result.sent += 1;

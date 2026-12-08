@@ -42,4 +42,27 @@ describe("betaSignupSchema", () => {
 
     expect(result.success).toBe(false);
   });
+
+  it("keeps tidy utm values from the link, lower-cased", () => {
+    const result = betaSignupSchema.parse({
+      ...validSignup,
+      utmSource: " Instagram ",
+      utmMedium: "social",
+      utmCampaign: "bio_nov-26",
+    });
+
+    expect(result).toMatchObject({ utmSource: "instagram", utmMedium: "social", utmCampaign: "bio_nov-26" });
+  });
+
+  it("drops unexpected utm values but still accepts the sign-up", () => {
+    const result = betaSignupSchema.safeParse({
+      ...validSignup,
+      utmSource: "<b>x</b>",
+      utmMedium: "a".repeat(51),
+      utmCampaign: 42,
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.data).toMatchObject({ utmSource: undefined, utmMedium: undefined, utmCampaign: undefined });
+  });
 });

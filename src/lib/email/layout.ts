@@ -48,12 +48,21 @@ export interface EmailLayoutInput {
   name?: string;
   /** Body paragraphs, plain text — escaped for the HTML version. */
   paragraphs: string[];
+  /** A numbered list shown after the paragraphs, e.g. setup steps. */
+  steps?: string[];
   facts?: EmailFact[];
   cta?: { label: string; url: string };
   /** Amber callout under the facts, e.g. a deadline or warning. */
   callout?: string;
+  /** Small print after the button, e.g. why they got the email. */
+  closing?: string[];
   /** Adds the preferences link — set for optional (non-essential) emails. */
   optional?: boolean;
+  /**
+   * Adds an unsubscribe link, for email to people without an account (the
+   * beta list), who have no Settings page to turn email off from.
+   */
+  unsubscribeUrl?: string;
 }
 
 /**
@@ -65,16 +74,24 @@ export function renderText(input: EmailLayoutInput): string {
   if (input.name) lines.push(`Hi ${input.name},`, '');
   lines.push(input.heading, '');
   for (const paragraph of input.paragraphs) lines.push(paragraph, '');
+  if (input.steps?.length) {
+    input.steps.forEach((step, index) => lines.push(`${index + 1}. ${step}`));
+    lines.push('');
+  }
   if (input.facts?.length) {
     for (const fact of input.facts) lines.push(`${fact.label}: ${fact.value}`);
     lines.push('');
   }
   if (input.callout) lines.push(input.callout, '');
   if (input.cta) lines.push(`${input.cta.label}: ${input.cta.url}`, '');
+  for (const paragraph of input.closing ?? []) lines.push(paragraph, '');
   lines.push('— PlayStake · playstake.org · 21+ only');
   lines.push('Need support with gambling? Call GamCare free on 0808 8020 133.');
   if (input.optional) {
     lines.push('', `Manage which emails you receive: ${appUrl('/settings')}`);
+  }
+  if (input.unsubscribeUrl) {
+    lines.push('', `Unsubscribe from beta emails: ${input.unsubscribeUrl}`);
   }
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -97,6 +114,15 @@ export function renderHtml(input: EmailLayoutInput): string {
         `<p style="margin:0 0 16px;font:400 16px/1.6 Arial,Helvetica,sans-serif;color:${BRAND.muted};">${escapeHtml(paragraph)}</p>`,
     )
     .join('');
+
+  const steps = input.steps?.length
+    ? `<ol style="margin:0 0 20px;padding:0 0 0 22px;">${input.steps
+        .map(
+          (step) =>
+            `<li style="margin:0 0 8px;font:400 16px/1.5 Arial,Helvetica,sans-serif;color:${BRAND.text};">${escapeHtml(step)}</li>`,
+        )
+        .join('')}</ol>`
+    : '';
 
   const facts = input.facts?.length
     ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid ${BRAND.border};border-radius:10px;background:${BRAND.paper};">
@@ -126,9 +152,22 @@ export function renderHtml(input: EmailLayoutInput): string {
       </table>`
     : '';
 
+  const closing = (input.closing ?? [])
+    .map(
+      (paragraph) =>
+        `<p style="margin:0 0 12px;font:400 14px/1.5 Arial,Helvetica,sans-serif;color:${BRAND.muted};">${escapeHtml(paragraph)}</p>`,
+    )
+    .join('');
+
   const preferences = input.optional
     ? `<p style="margin:8px 0 0;font:400 12px/1.5 Arial,Helvetica,sans-serif;color:${BRAND.muted};">
         <a href="${appUrl('/settings')}" style="color:${BRAND.muted};">Manage which emails you receive</a>
+      </p>`
+    : '';
+
+  const unsubscribe = input.unsubscribeUrl
+    ? `<p style="margin:8px 0 0;font:400 12px/1.5 Arial,Helvetica,sans-serif;color:${BRAND.muted};">
+        <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:${BRAND.muted};">Unsubscribe from beta emails</a>
       </p>`
     : '';
 
@@ -156,9 +195,11 @@ export function renderHtml(input: EmailLayoutInput): string {
               <h1 style="margin:0 0 18px;font:700 24px/1.3 Arial,Helvetica,sans-serif;color:${BRAND.text};">${escapeHtml(input.heading)}</h1>
               ${greeting}
               ${paragraphs}
+              ${steps}
               ${facts}
               ${callout}
               ${cta}
+              ${closing}
             </td>
           </tr>
           <tr>
@@ -168,6 +209,7 @@ export function renderHtml(input: EmailLayoutInput): string {
                 Questions? Reply to this email and we'll help. Need support with gambling? Call GamCare free on 0808 8020 133.
               </p>
               ${preferences}
+              ${unsubscribe}
             </td>
           </tr>
         </table>

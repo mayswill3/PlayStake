@@ -763,6 +763,26 @@ async function resolveRouteHandler(
     return { handler: mod.POST };
   }
 
+  if (path === "/api/beta-signup") {
+    const mod = await import("../../src/app/api/beta-signup/route.js");
+    return { handler: mod.POST };
+  }
+
+  if (path.split("?")[0] === "/api/beta-signup/unsubscribe") {
+    const mod = await import("../../src/app/api/beta-signup/unsubscribe/route.js");
+    return { handler: mod.POST };
+  }
+
+  if (path.split("?")[0] === "/api/admin/funnel") {
+    const mod = await import("../../src/app/api/admin/funnel/route.js");
+    return { handler: mod.GET };
+  }
+
+  if (path === "/api/admin/funnel/beta-access") {
+    const mod = await import("../../src/app/api/admin/funnel/beta-access/route.js");
+    return { handler: mod.POST };
+  }
+
   if (path === "/api/kyc/address") {
     const mod = await import("../../src/app/api/kyc/address/route.js");
     return { handler: method === "POST" ? mod.POST : mod.GET };

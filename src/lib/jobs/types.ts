@@ -109,6 +109,11 @@ export interface SessionCleanupPayload {
   triggeredAt: string;
 }
 
+/** Reminds players who registered but haven't connected Kick (daily). */
+export interface OnboardingRemindersPayload {
+  triggeredAt: string;
+}
+
 // ---------------------------------------------------------------------------
 // Queue name constants
 // ---------------------------------------------------------------------------
@@ -131,6 +136,7 @@ export const QUEUE_NAMES = {
   MATCH_RECORDING: "match-recording",
   RECORDING_RETENTION: "recording-retention",
   VOICE_ROOMS: "voice-rooms",
+  ONBOARDING_REMINDERS: "onboarding-reminders",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
