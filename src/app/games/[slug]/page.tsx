@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { LegalCallout, LegalPage, LegalSection } from '@/components/legal/LegalPage';
 import { FaqList } from '@/components/landing/faq';
 import { GAME_GUIDES, MATCH_STEPS, gameGuide } from '@/lib/games/guides';
+import { esportsHubForGuide } from '@/lib/esports/games';
 import { SITE_URL, createPublicMetadata } from '@/lib/seo';
 
 export const dynamicParams = false;
@@ -34,6 +35,7 @@ export default async function GameGuidePage({ params }: { params: Promise<{ slug
   if (!guide) notFound();
 
   const url = `${SITE_URL}/games/${guide.slug}`;
+  const esports = esportsHubForGuide(guide.slug);
   const structuredData = [
     {
       '@context': 'https://schema.org',
@@ -149,6 +151,12 @@ export default async function GameGuidePage({ params }: { params: Promise<{ slug
             More answers in the <Link href="/faq">FAQ</Link>, or see{' '}
             <Link href="/games">all games</Link>.
           </p>
+          {esports && (
+            <p>
+              Following the professional scene? See{' '}
+              <Link href={`/esports/${esports.slug}`}>{esports.name} esports results and events</Link>.
+            </p>
+          )}
         </LegalSection>
       </LegalPage>
     </>

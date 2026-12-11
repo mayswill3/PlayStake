@@ -18,6 +18,7 @@ npm run db:down
 # Database
 npm run db:migrate       # prisma migrate dev (creates + applies a migration)
 npm run db:seed          # tsx prisma/seed.ts — test users, games, sample data
+npm run db:seed:esports  # the two EsportsGame rows only; safe in production, run once per environment
 npm run db:reset         # drop, re-migrate, re-seed
 npm run db:studio
 npm run prisma:generate  # regenerate client into generated/prisma (see note below)
@@ -99,6 +100,10 @@ A standalone React 19 app bundled by `widget.build.ts` (esbuild, React bundled i
 ### Games (`src/lib/games/catalogue.ts`, `src/lib/games/guides.ts`, `/games`)
 
 Two games, both refereed stream matches: EA SPORTS FC 27 and Tekken 8. Each has a Game row (owned by the `catalog@playstake.org` developer profile) and a public guide at `/games/<slug>`. PlayStake's former on-site games (Tic-Tac-Toe, Darts 301) and their `/play` pages, engines and `/api/demo` routes were removed in October 2026; `/play` and `/demo` redirect to `/games`. Old Game rows stay, inactive, for past bets.
+
+### Esports content (`src/lib/esports/`, `/esports`, `/admin/esports`)
+
+Editorial pages about professional tournaments, separate from wagering. `/esports` (index), `/esports/eafc` and `/esports/tekken-8` (hubs; copy and FAQs in `hubs.ts`, with `TODO(verify)` marking unchecked claims), and `/esports/<game>/<slug>` (one `EsportsEvent`; only `published` rows are ever shown or put in the sitemap). Pages render per request (`dynamic = 'force-dynamic'`); `src/app/sitemap.ts` lists published events and falls back to the static pages if the database is unreachable. Staff create and edit events by hand at `/admin/esports` (API `/api/admin/esports/events`, audit-logged; a published event needs at least one source). **Standings are plain text only** — placing, name, team, country: no player photos, profile pages or social links anywhere in the section (UK gambling advertising rules on people under 25). Take compliance advice before any automated import of results.
 
 ## App Router route groups (`src/app/`)
 

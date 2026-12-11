@@ -11,6 +11,7 @@
     "db:migrate": "npx prisma migrate dev",
     "db:migrate:deploy": "npx prisma migrate deploy",
     "db:seed": "npx tsx prisma/seed.ts",
+    "db:seed:esports": "npx tsx prisma/seed-esports.ts",
     "db:reset": "npx prisma migrate reset",
     "db:studio": "npx prisma studio",
     "prisma:generate": "npx prisma generate",

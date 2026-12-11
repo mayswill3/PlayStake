@@ -4,6 +4,8 @@ import {
   BETA_FAVOURITE_GAMES,
   STREAM_GAME_TYPES,
 } from "@/lib/games/catalogue";
+import { ESPORTS_GAME_SLUGS } from "@/lib/esports/games";
+import { MAX_SLUG_LENGTH, isValidSlug } from "@/lib/esports/slug";
 
 // ---------------------------------------------------------------------------
 // Public early-access signup
@@ -777,3 +779,91 @@ export const startPlayBreakSchema = z.object({
 export const sessionReminderSchema = z.object({
   minutes: z.union([z.literal(15), z.literal(30), z.literal(60), z.literal(120), z.null()]),
 });
+
+// ---------------------------------------------------------------------------
+// Esports events (admin, /admin/esports)
+// ---------------------------------------------------------------------------
+
+/** Optional free text: trimmed, and "" stored as null. */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Must be at most ${max} characters`)
+    .nullish()
+    .transform((value) => (value ? value : null));
+
+/** Optional text inside a JSON row: "" dropped, so the stored JSON stays tidy. */
+const optionalRowText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Must be at most ${max} characters`)
+    .nullish()
+    .transform((value) => (value ? value : undefined));
+
+/**
+ * One line of a final standings table. Plain text only: no photos, profile
+ * links or social handles (rules on people under 25 in gambling advertising).
+ */
+export const esportsStandingSchema = z.object({
+  /** "1", "2", "3–4", "5th–8th": as the organiser publishes it. */
+  placing: z.string().trim().min(1, "Add a placing").max(20),
+  name: z.string().trim().min(1, "Add a name").max(100),
+  team: optionalRowText(100),
+  country: optionalRowText(60),
+});
+
+export const esportsSourceSchema = z.object({
+  label: z.string().trim().min(1, "Add a label").max(200),
+  url: z
+    .string()
+    .trim()
+    .max(500)
+    .pipe(z.url({ protocol: /^https?$/, message: "Enter a full http(s) link" })),
+});
+
+const esportsDate = z.iso.date({ message: "Use a date like 2026-03-08" });
+
+export const esportsEventInputSchema = z
+  .object({
+    gameSlug: z.enum(ESPORTS_GAME_SLUGS as [string, ...string[]], { message: "Choose a game" }),
+    name: z.string().trim().min(3, "Name must be at least 3 characters").max(200),
+    /** Leave empty to make one from the name. */
+    slug: z
+      .string()
+      .trim()
+      .max(MAX_SLUG_LENGTH)
+      .nullish()
+      .transform((value) => (value ? value : null))
+      .refine((value) => value === null || isValidSlug(value), {
+        message: "Use lower-case letters, numbers and single hyphens",
+      }),
+    startDate: esportsDate,
+    endDate: z
+      .union([esportsDate, z.literal("")])
+      .nullish()
+      .transform((value) => (value ? value : null)),
+    online: z.boolean(),
+    location: optionalText(200),
+    organiser: optionalText(200),
+    prizePool: optionalText(100),
+    status: z.enum(["UPCOMING", "COMPLETED"]),
+    standings: z.array(esportsStandingSchema).max(256).default([]),
+    recap: optionalText(20_000),
+    sources: z.array(esportsSourceSchema).max(50).default([]),
+    published: z.boolean(),
+  })
+  .superRefine((event, ctx) => {
+    if (event.endDate && event.endDate < event.startDate) {
+      ctx.addIssue({ code: "custom", path: ["endDate"], message: "The end date is before the start date" });
+    }
+    if (!event.online && !event.location) {
+      ctx.addIssue({ code: "custom", path: ["location"], message: "Add a location, or tick Online" });
+    }
+    if (event.published && event.sources.length === 0) {
+      ctx.addIssue({ code: "custom", path: ["sources"], message: "Add at least one source before publishing" });
+    }
+  });
+
+export type EsportsEventInput = z.infer<typeof esportsEventInputSchema>;

@@ -1638,3 +1638,65 @@ model MatchRecording {
   @@index([retainUntil], map: "idx_match_recording_retain")
   @@map("match_recordings")
 }
+
+// =============================================================================
+// ESPORTS CONTENT (public /esports pages)
+// =============================================================================
+// Editorial records of professional tournaments for the two games we support,
+// entered by staff from published sources. Nothing here touches wagering:
+// these are not PlayStake matches and nothing can be staked on them.
+//
+// Standings are plain text only (placing, name, team, country): no player
+// photos, profiles or social links, under the advertising rules on people
+// under 25 (see src/lib/esports/types.ts).
+// =============================================================================
+
+enum EsportsEventStatus {
+  UPCOMING
+  COMPLETED
+}
+
+model EsportsGame {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// URL slug of the hub page: /esports/<slug>. Matches ESPORTS_HUBS.
+  slug      String   @unique @db.VarChar(50)
+  name      String   @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  events EsportsEvent[]
+
+  @@map("esports_games")
+}
+
+model EsportsEvent {
+  id        String             @id @default(uuid()) @db.Uuid
+  gameId    String             @map("game_id") @db.Uuid
+  /// URL slug, unique within the game: /esports/<game>/<slug>.
+  slug      String             @db.VarChar(120)
+  name      String             @db.VarChar(200)
+  startDate DateTime           @map("start_date") @db.Date
+  endDate   DateTime?          @map("end_date") @db.Date
+  /// Played online. When false, `location` is the venue or city.
+  online    Boolean            @default(false)
+  location  String?            @db.VarChar(200)
+  organiser String?            @db.VarChar(200)
+  /// As published by the organiser, e.g. "US$100,000". Null when not known.
+  prizePool String?            @map("prize_pool") @db.VarChar(100)
+  status    EsportsEventStatus @default(UPCOMING)
+  /// [{ placing, name, team?, country? }] — see EsportsStanding.
+  standings Json               @default("[]")
+  recap     String?            @db.Text
+  /// [{ label, url }] — where the facts on the page come from.
+  sources   Json               @default("[]")
+  /// Only published events are shown publicly or listed in the sitemap.
+  published Boolean            @default(false)
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
+
+  game EsportsGame @relation(fields: [gameId], references: [id], onDelete: Restrict)
+
+  @@unique([gameId, slug], map: "uq_esports_event_game_slug")
+  @@index([published, status, startDate], map: "idx_esports_event_listing")
+  @@map("esports_events")
+}

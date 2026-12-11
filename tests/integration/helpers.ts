@@ -607,6 +607,18 @@ async function resolveRouteHandler(
     return { handler: mod.GET };
   }
 
+  if (path === "/api/admin/esports/events") {
+    const mod = await import("../../src/app/api/admin/esports/events/route.js");
+    return { handler: method === "POST" ? mod.POST : mod.GET };
+  }
+  const adminEsportsEventMatch = path.match(/^\/api\/admin\/esports\/events\/([^/?]+)$/);
+  if (adminEsportsEventMatch) {
+    const mod = await import("../../src/app/api/admin/esports/events/[id]/route.js");
+    return {
+      handler: method === "PATCH" ? mod.PATCH : mod.GET,
+      params: { id: decodeURIComponent(adminEsportsEventMatch[1]) },
+    };
+  }
   const adminRefereeMatch = path.match(/^\/api\/admin\/referees\/([^/?]+)$/);
   if (adminRefereeMatch) {
     const mod = await import("../../src/app/api/admin/referees/[id]/route.js");

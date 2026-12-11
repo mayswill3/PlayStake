@@ -1,8 +1,21 @@
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/seo';
 import { GAME_GUIDES } from '@/lib/games/guides';
+import { esportsSitemapEntries, type SitemapEvent } from '@/lib/esports/sitemap';
+import { listSitemapEvents } from '@/lib/esports/queries';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+// Built on each request: published esports events come from the database.
+export const dynamic = 'force-dynamic';
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  let events: SitemapEvent[] = [];
+  try {
+    events = await listSitemapEvents();
+  } catch (error) {
+    // Never fail the whole sitemap over the esports events.
+    console.error('[Sitemap] Could not load esports events:', error);
+  }
+
   return [
     {
       url: `${SITE_URL}/`,
@@ -74,5 +87,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'yearly',
       priority: 0.4,
     },
+    ...esportsSitemapEntries(events),
   ];
 }
