@@ -34,7 +34,7 @@ import { MATCH_RULES_VERSION, REFEREE_CODE_VERSION } from "../../src/lib/rules.j
 import { getOrCreateDrawForWeek, runDraw, reconcileDrawMatches, verifyDrawShuffle } from "../../src/lib/draws/service.js";
 import { enterDraw } from "../../src/lib/draws/entry.js";
 import { nextDrawWeekStart } from "../../src/lib/draws/london-time.js";
-import { DRAW_CONFIG } from "../../src/lib/draws/config.js";
+import { DRAW_CONFIG, maxWeeklyCostPence } from "../../src/lib/draws/config.js";
 import { claimAssignment, listRefereeAssignments, sweepRefereeAssignment } from "../../src/lib/referees/service.js";
 import { voidNoShowMatch } from "../../src/lib/lobby/match-lifecycle.js";
 import { withTransaction } from "../../src/lib/db/client.js";
@@ -376,6 +376,22 @@ describe("Running the weekly draw", () => {
     expect(next.prizeAmount.toString()).toBe(draw.prizeAmount.toString());
     const carried = await prisma.drawEntry.findFirstOrThrow({ where: { drawId: next.id, userId: player.id } });
     expect(carried.guaranteed).toBe(true);
+  });
+
+  it("creates no more matches than the configured cap, so the weekly cost stays at most £150", async () => {
+    const cap = DRAW_CONFIG.maxMatchesPerDraw;
+    expect(cap).toBe(3);
+    expect(maxWeeklyCostPence()).toBe(15_000);
+
+    const players = await Promise.all(Array.from({ length: cap * 2 + 2 }, () => makeUser()));
+    for (const p of players) await enter(p.id, 9);
+    const draw = await getOrCreateDrawForWeek(week(9).start);
+    expect(draw.maxMatches).toBe(cap);
+
+    const result = await runDraw(draw.id, { runBy: "schedule", now: week(9).afterClose });
+    // Two players were never reached: not paired, not carried (nobody was guaranteed).
+    expect(result).toMatchObject({ outcome: "drawn", matches: cap, carriedOver: 0, notDrawn: 2 });
+    expect(await prisma.drawMatch.count({ where: { drawId: draw.id } })).toBe(cap);
   });
 
   it("running a draw twice creates nothing new", async () => {

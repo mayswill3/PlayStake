@@ -36,8 +36,8 @@ export const DRAW_CONFIG = {
   /** …and entries close Sunday 20:00 London time, when the draw runs. */
   entriesClose: { isoWeekday: 7, hour: 20, minute: 0 } satisfies WallClock,
 
-  /** Most matches one draw creates: the weekly cost cap is this × the prize. */
-  maxMatchesPerDraw: 5,
+  /** Most matches one draw creates: the weekly cost cap is this × the prize (3 × £50 = £150). */
+  maxMatchesPerDraw: 3,
 
   /** A drawn match must be played within this many days of the draw. */
   playByDays: 7,

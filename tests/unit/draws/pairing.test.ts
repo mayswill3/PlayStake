@@ -3,6 +3,7 @@
 import { describe, it, expect } from "vitest";
 import { drawOrder, pairCandidates, type DrawCandidate } from "../../../src/lib/draws/pairing";
 import { SeededRandom } from "../../../src/lib/draws/random";
+import { DRAW_CONFIG } from "../../../src/lib/draws/config";
 import type { DrawGameChoice } from "../../../generated/prisma/client";
 
 const rng = () => new SeededRandom("c".repeat(64));
@@ -74,13 +75,14 @@ describe("pairCandidates", () => {
     expect(result.leftovers.map((c) => c.userId)).toEqual(["u-1", "u-2"]);
   });
 
-  it("stops at the match cap; players never reached aren't drawn", () => {
-    const players = Array.from({ length: 13 }, (_, i) => candidate(String(i + 1), FC));
-    const result = pairCandidates(players, 5, rng());
-    expect(result.pairs).toHaveLength(5);
+  it("stops at the configured match cap; players never reached aren't drawn", () => {
+    const cap = DRAW_CONFIG.maxMatchesPerDraw;
+    const players = Array.from({ length: cap * 2 + 3 }, (_, i) => candidate(String(i + 1), FC));
+    const result = pairCandidates(players, cap, rng());
+    expect(result.pairs).toHaveLength(cap);
     expect(result.capped).toBe(true);
     expect(result.leftovers).toEqual([]);
-    expect(result.notDrawn.map((c) => c.userId)).toEqual(["u-11", "u-12", "u-13"]);
+    expect(result.notDrawn.map((c) => c.userId)).toEqual([`u-${cap * 2 + 1}`, `u-${cap * 2 + 2}`, `u-${cap * 2 + 3}`]);
   });
 
   it("still carries a player who was reached but had no opponent when the cap fills", () => {
