@@ -7,6 +7,7 @@ import { FaqList } from '@/components/landing/faq';
 import { GAME_GUIDES, MATCH_STEPS, gameGuide } from '@/lib/games/guides';
 import { esportsHubForGuide } from '@/lib/esports/games';
 import { SITE_URL, createPublicMetadata } from '@/lib/seo';
+import { BETA_NOTICE } from '@/lib/beta-copy';
 
 export const dynamicParams = false;
 
@@ -81,7 +82,7 @@ export default async function GameGuidePage({ params }: { params: Promise<{ slug
             <li><strong>Rules:</strong> every match is played under our <Link href="/match-rules">Match Rules</Link>.</li>
           </ul>
           <LegalCallout title="Test beta">
-            PlayStake is in a test beta. No real-money wagering takes place yet. 21+ only.
+            {BETA_NOTICE} 21+ only.
           </LegalCallout>
         </LegalSection>
 

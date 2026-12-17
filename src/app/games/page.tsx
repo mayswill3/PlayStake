@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { LegalCallout, LegalPage, LegalSection } from '@/components/legal/LegalPage';
 import { GAME_GUIDES, MATCH_STEPS } from '@/lib/games/guides';
 import { createPublicMetadata } from '@/lib/seo';
+import { BETA_NOTICE } from '@/lib/beta-copy';
 
 export const metadata: Metadata = createPublicMetadata({
   title: 'Games: EA SPORTS FC 27 and Tekken 8 Head-to-Head Matches',
@@ -48,7 +49,7 @@ export default function GamesPage() {
           ))}
         </div>
         <LegalCallout title="Test beta">
-          PlayStake is in a test beta. No real-money wagering takes place yet. 21+ only.
+          {BETA_NOTICE} 21+ only.
         </LegalCallout>
       </LegalSection>
 

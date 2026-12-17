@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Crumb } from '@/lib/esports/structured-data';
 import { serializeJsonLd } from '@/lib/esports/structured-data';
+import { BETA_NOTICE } from '@/lib/beta-copy';
 
 /** Visible breadcrumb trail; the last crumb is the current page. */
 export function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
@@ -50,8 +51,7 @@ export function EsportsNotice() {
       className="mt-8 rounded-xl border border-[var(--ps-border-light)] bg-ps-paper-elevated/60 p-4 text-xs leading-6 text-ps-muted dark:border-[var(--ps-border-dark)] dark:bg-ps-ink-3/60 dark:text-ps-muted-on-dark"
     >
       <p>
-        <strong className="text-ps-text dark:text-ps-text-on-dark">21+ only.</strong> PlayStake is in a test
-        beta. No real-money wagering takes place yet. Terms apply.
+        <strong className="text-ps-text dark:text-ps-text-on-dark">21+ only.</strong> {BETA_NOTICE} Terms apply.
       </p>
       <p>
         <Link href="/faq#tools" className="font-semibold underline-offset-2 hover:underline">

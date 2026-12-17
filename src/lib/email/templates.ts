@@ -17,6 +17,7 @@
 // =============================================================================
 
 import { appUrl, renderHtml, renderText, type EmailLayoutInput } from './layout';
+import { BETA_MONEY_SENTENCE } from '@/lib/beta-copy';
 
 export interface RenderedEmail {
   subject: string;
@@ -179,7 +180,7 @@ export const BETA_SETUP_STEPS = [
 const BETA_WHY_RECEIVED =
   'You received this because this email address was entered on playstake.org. If that was not you, you can ignore this email and we will not contact you again.';
 const BETA_ADD_CONTACT = 'To make sure our emails reach you, add support@playstake.org to your contacts.';
-const BETA_TEST_MONEY = 'The beta uses test money only: no real money is involved.';
+const BETA_TEST_MONEY = BETA_MONEY_SENTENCE;
 
 const TEMPLATES: { [N in EmailTemplateName]: TemplateDefinition<Payloads[N]> } = {
   // ---------------------------------------------------------------- account

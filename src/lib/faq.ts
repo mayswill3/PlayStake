@@ -53,7 +53,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       {
         id: 'launch',
         q: 'When will real-money play launch?',
-        a: "When our Gambling Commission licence is granted. Beta users will hear first. Until then you can try matchmaking and play with test payments only; no real money is taken.",
+        a: "When our Gambling Commission licence is granted. Beta users will hear first. Until then you can try matchmaking and play with test payments only; no real money is taken. The free weekly prize draw never takes any money either, but its prizes are real money, paid by PlayStake.",
       },
     ],
   },
