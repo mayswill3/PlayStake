@@ -121,6 +121,37 @@ type Payloads = {
   'follow.streamer-live': { name: string; streamerName: string; gameName: string | null; channelSlug: string };
   // --- Admin (to the ops inbox, not players) ------------------------------
   'admin.alert': { title: string; detail: string; url?: string | null };
+  // --- Weekly prize draw -----------------------------------------------------
+  'draw.entered': { name: string; game: string; closesAt: string; prize: string; games: number };
+  'draw.match-drawn': {
+    name: string;
+    opponent: string;
+    game: string;
+    games: number;
+    prize: string;
+    playBy: string;
+    /** Picked by an admin rather than by the weekly draw. */
+    picked: boolean;
+  };
+  'draw.carried-over': { name: string; reason: 'unpaired' | 'cancelled'; closesAt: string };
+  'draw.match-result': {
+    name: string;
+    opponent: string;
+    game: string;
+    outcome: 'won' | 'lost' | 'level';
+    prize: string;
+    received: string;
+    balance: string;
+    betId: string;
+  };
+  'draw.match-voided': {
+    name: string;
+    game: string;
+    reason: string;
+    /** Formatted play-by date, or null when it has passed. */
+    playBy: string | null;
+    betId: string;
+  };
 };
 
 export type EmailTemplateName = keyof Payloads;
@@ -747,6 +778,123 @@ const TEMPLATES: { [N in EmailTemplateName]: TemplateDefinition<Payloads[N]> } =
       heading: p.title,
       paragraphs: [p.detail],
       ...(p.url ? { cta: { label: 'Open admin', url: p.url } } : {}),
+    }),
+  },
+
+  // ---------------------------------------------------------- weekly draw
+  'draw.entered': {
+    essential: false,
+    subject: () => "You're in this week's PlayStake draw",
+    content: (p) => ({
+      eyebrow: 'Weekly draw',
+      heading: "You're in",
+      name: p.name,
+      paragraphs: [
+        `Your free entry is confirmed. Entries close ${p.closesAt} (UK time), when the draw pairs players at random.`,
+        `If you're drawn, you'll play ${p.games} games against your opponent, live on Kick with a PlayStake referee, for a ${p.prize} prize paid by PlayStake. We'll email you either way.`,
+      ],
+      facts: [
+        { label: 'Game', value: p.game },
+        { label: 'Prize', value: p.prize },
+      ],
+      cta: { label: 'View the draw', url: appUrl('/weekly-draw') },
+      closing: ['Entry is free. You never need to stake, deposit or buy anything to enter.'],
+      optional: true,
+    }),
+  },
+  'draw.match-drawn': {
+    essential: true,
+    subject: (p) => (p.picked ? `Prize match: you vs ${p.opponent}` : `You've been drawn: you vs ${p.opponent}`),
+    content: (p) => ({
+      eyebrow: p.picked ? 'Prize match' : 'Weekly draw',
+      heading: `You'll play ${p.opponent}`,
+      name: p.name,
+      paragraphs: [
+        p.picked
+          ? `PlayStake has set up a ${p.game} match between you and ${p.opponent} for a ${p.prize} prize paid by PlayStake. You don't stake anything.`
+          : `You've been drawn to play ${p.opponent} at ${p.game} for a ${p.prize} prize paid by PlayStake. You don't stake anything.`,
+        `Play ${p.games} games. Whoever wins more of them takes the prize; if you finish level, it's split equally.`,
+      ],
+      steps: [
+        `Agree a time with ${p.opponent} before the deadline.`,
+        `Both go live on Kick with ${p.game} set as your game.`,
+        'One of you presses Start on the weekly draw page or your dashboard, and the other accepts.',
+        'A PlayStake referee joins, watches both streams and records the result.',
+      ],
+      facts: [
+        { label: 'Opponent', value: p.opponent },
+        { label: 'Game', value: `${p.game}, ${p.games} games` },
+        { label: 'Prize', value: p.prize, accent: true },
+      ],
+      callout: `Play by ${p.playBy} (UK time). After that the match lapses and there's no prize.`,
+      cta: { label: 'Open your match', url: appUrl('/weekly-draw') },
+    }),
+  },
+  'draw.carried-over': {
+    essential: false,
+    subject: () => "You're in next week's draw",
+    content: (p) => ({
+      eyebrow: 'Weekly draw',
+      heading: "You're through to next week",
+      name: p.name,
+      paragraphs: [
+        p.reason === 'cancelled'
+          ? "Fewer than two people entered this week, so the draw didn't run. Your entry moves to next week's draw."
+          : "You were left without an opponent this week (an odd number of entries, or nobody else for your game), so you have a guaranteed place in next week's draw.",
+        `You don't need to enter again. Next week's entries close ${p.closesAt} (UK time).`,
+      ],
+      cta: { label: 'View the draw', url: appUrl('/weekly-draw') },
+      optional: true,
+    }),
+  },
+  'draw.match-result': {
+    essential: true,
+    subject: (p) =>
+      p.outcome === 'won'
+        ? `You won the ${p.prize} prize — ${p.game}`
+        : p.outcome === 'level'
+          ? `Prize match level — ${p.game}`
+          : `Prize match result — ${p.game}`,
+    content: (p) => ({
+      eyebrow: 'Prize match',
+      heading:
+        p.outcome === 'won'
+          ? `You beat ${p.opponent}`
+          : p.outcome === 'level'
+            ? `You and ${p.opponent} finished level`
+            : `${p.opponent} won this one`,
+      name: p.name,
+      paragraphs: [
+        p.outcome === 'won'
+          ? 'The prize is in your PlayStake balance.'
+          : p.outcome === 'level'
+            ? 'The prize was split equally, and your half is in your PlayStake balance.'
+            : "You didn't stake anything, so your balance hasn't changed.",
+      ],
+      facts: [
+        { label: 'Game', value: p.game },
+        { label: 'Prize', value: p.prize },
+        { label: 'You received', value: p.received, accent: p.outcome !== 'lost' },
+        { label: 'Balance', value: p.balance },
+      ],
+      cta: { label: 'View match', url: bets(p.betId) },
+    }),
+  },
+  'draw.match-voided': {
+    essential: true,
+    subject: (p) => `Prize match voided — ${p.game}`,
+    content: (p) => ({
+      eyebrow: 'Prize match',
+      heading: 'Your match was voided',
+      name: p.name,
+      paragraphs: [
+        `Your ${p.game} prize match was voided, so nobody won.`,
+        `Reason: ${p.reason}`,
+        p.playBy
+          ? `Your pairing still stands: go live together and press Start again before ${p.playBy} (UK time).`
+          : 'The deadline to play has passed, so the match has lapsed.',
+      ],
+      cta: { label: 'Open the draw', url: appUrl('/weekly-draw') },
     }),
   },
 };

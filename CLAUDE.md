@@ -79,7 +79,7 @@ API routes compose middleware for `auth`, `rate-limit` (Redis-backed), `idempote
 
 ### Background workers (`src/workers/`, `src/lib/jobs/`)
 
-A **separate process** from the web app (`npm run workers`, `Procfile` `worker:`). `src/workers/index.ts` boots all workers and calls `registerSchedules()`. Queues/connection live in `src/lib/jobs/queue.ts` (shared IORedis, 3 attempts, exponential backoff); schedules and job-name constants in `schedules.ts` / `types.ts`. Workers: settlement, consent-expiry, bet-expiry, webhook-delivery, unverified-result, anomaly-detection, dispute-escalation, ledger-audit, lobby-expiry, onboarding-reminders (daily: players who registered but haven't connected Kick, at most twice). Time-sensitive state transitions (expiry, settlement, escalation) belong in workers, not request handlers.
+A **separate process** from the web app (`npm run workers`, `Procfile` `worker:`). `src/workers/index.ts` boots all workers and calls `registerSchedules()`. Queues/connection live in `src/lib/jobs/queue.ts` (shared IORedis, 3 attempts, exponential backoff); schedules and job-name constants in `schedules.ts` / `types.ts`. Workers: settlement, consent-expiry, bet-expiry, webhook-delivery, unverified-result, anomaly-detection, dispute-escalation, ledger-audit, lobby-expiry, onboarding-reminders (daily: players who registered but haven't connected Kick, at most twice), weekly-draw (every minute: creates draws, runs closed ones, updates draw matches). Time-sensitive state transitions (expiry, settlement, escalation) belong in workers, not request handlers.
 
 ### Lobby / matchmaking (`src/lib/lobby/`)
 
@@ -100,6 +100,12 @@ A standalone React 19 app bundled by `widget.build.ts` (esbuild, React bundled i
 ### Games (`src/lib/games/catalogue.ts`, `src/lib/games/guides.ts`, `/games`)
 
 Two games, both refereed stream matches: EA SPORTS FC 27 and Tekken 8. Each has a Game row (owned by the `catalog@playstake.org` developer profile) and a public guide at `/games/<slug>`. PlayStake's former on-site games (Tic-Tac-Toe, Darts 301) and their `/play` pages, engines and `/api/demo` routes were removed in October 2026; `/play` and `/demo` redirect to `/games`. Old Game rows stay, inactive, for past bets.
+
+### Weekly prize draw (`src/lib/draws/`, `/weekly-draw`, `/admin/draws`)
+
+A free weekly draw: eligible players (the `assertEligibleToGamble` gate plus a connected Kick channel) enter once a week, choosing FC 27, Tekken 8 or Either. Entries close Sunday 20:00 Europe/London (`config.ts`; London time via Intl in `london-time.ts`, BST-aware). The weekly-draw worker runs closed draws: seeded Fisher–Yates shuffle (`random.ts`, seed and orders stored for audit), pairing within game pools up to `maxMatchesPerDraw` (`pairing.ts`, pure), odd players carried to next week with a guarantee, fewer than two entries cancels and carries everyone. Admins can also create a prize match between two players they pick.
+
+A pairing is a `DrawMatch` (SCHEDULED, with a play-by date), not a bet. When both players are live, one presses Start and the other accepts (`play.ts`): that creates a normal STREAM_VS_STREAM bet with `fundingSource = PLATFORM`, `platformFeePercent = 0`, and escrow funded by `fundEscrowFromPlatform` (half the prize per side from PLATFORM_REVENUE, type PRIZE_FUNDING). **Entry and play never take money from a player**: `holdEscrow` refuses PLATFORM bets, and `refundEscrow` returns a voided prize match's money to PLATFORM_REVENUE. Settlement is unchanged (winner takes the pot; a draw splits it). Only admins referee prize matches (`claimPrizeMatchAsStaff` in `src/lib/referees/service.ts`, a staff referee profile with no game qualifications, a 30-minute claim window), and every admin is emailed when one starts. `reconcileDrawMatches` moves matches to PLAYED / back to SCHEDULED after a void / LAPSED past the deadline. The public terms on `/weekly-draw` carry a TODO for legal review.
 
 ### Esports content (`src/lib/esports/`, `/esports`, `/admin/esports`)
 
