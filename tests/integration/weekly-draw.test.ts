@@ -105,10 +105,10 @@ afterEach(async () => {
     select: { id: true },
   });
   const betIds = bets.map((b) => b.id);
+  const matchWhere = { OR: [{ drawId: { in: drawIds } }, { playerAId: users }, { playerBId: users }] };
+  const matchIds = (await prisma.drawMatch.findMany({ where: matchWhere, select: { id: true } })).map((m) => m.id);
 
-  await prisma.drawMatch.deleteMany({
-    where: { OR: [{ drawId: { in: drawIds } }, { playerAId: users }, { playerBId: users }] },
-  });
+  await prisma.drawMatch.deleteMany({ where: matchWhere });
   await prisma.$executeRawUnsafe(
     'ALTER TABLE "referee_audit_events" DISABLE TRIGGER "referee_audit_events_immutable"',
   );
@@ -142,7 +142,12 @@ afterEach(async () => {
     where: {
       OR: [
         { userId: users },
+        // Admin alerts go to every admin, including ones outside this test.
         ...betIds.map((id) => ({ dedupeKey: { startsWith: `draw-start-${id}` } })),
+        ...matchIds.map((id) => ({ dedupeKey: { startsWith: `draw-created-${id}` } })),
+        ...drawIds.map((id) => ({ dedupeKey: { startsWith: `draw-summary-${id}` } })),
+        ...drawIds.map((id) => ({ dedupeKey: { startsWith: `draw-deferred-${id}` } })),
+        { dedupeKey: { startsWith: "draw-failed-2031-" } },
       ],
     },
   });
@@ -325,6 +330,7 @@ describe("Entering the weekly draw", () => {
 
 describe("Running the weekly draw", () => {
   it("pairs players, carries the odd one over with a guarantee, and records an auditable seed", async () => {
+    const admin = await makeUser({ role: "ADMIN", kick: false });
     const players = await Promise.all([makeUser(), makeUser(), makeUser()]);
     for (const p of players) await enter(p.id, 1);
     const draw = await getOrCreateDrawForWeek(week(1).start);
@@ -358,9 +364,25 @@ describe("Running the weekly draw", () => {
     // Both drawn players are told; the odd one out is told they're through.
     expect(await prisma.emailOutbox.count({ where: { template: "draw.match-drawn", userId: { in: [...paired] } } })).toBe(2);
     expect(await prisma.emailOutbox.count({ where: { template: "draw.carried-over", userId: oddOneOut.id } })).toBe(1);
+
+    // Every admin gets one summary: entries, matches, who was carried over.
+    const summary = await prisma.emailOutbox.findUniqueOrThrow({ where: { dedupeKey: `draw-summary-${draw.id}-${admin.id}` } });
+    expect(summary).toMatchObject({ template: "admin.alert", toEmail: admin.email });
+    const payload = summary.payload as { title: string; facts: Array<{ label: string; value: string }>; lines: string[] };
+    expect(payload.title).toMatch(/^Weekly draw run: 1 match/);
+    const facts = Object.fromEntries(payload.facts.map((f) => [f.label, f.value]));
+    expect(facts).toMatchObject({ Entries: "3", "Matches created": "1", "Carried over": "1", "Not eligible": "0" });
+    expect(payload.lines.join("\n")).toContain(oddOneOut.displayName);
+    const adminCount = await prisma.user.count({
+      where: { role: "ADMIN", accountStatus: "ACTIVE", emailVerified: true, deletedAt: null },
+    });
+    expect(await prisma.emailOutbox.count({ where: { dedupeKey: { startsWith: `draw-summary-${draw.id}-` } } })).toBe(
+      adminCount,
+    );
   });
 
   it("cancels with fewer than two entries and moves them to next week without growing the prize", async () => {
+    const admin = await makeUser({ role: "ADMIN", kick: false });
     const player = await makeUser();
     await enter(player.id, 2);
     const draw = await getOrCreateDrawForWeek(week(2).start);
@@ -376,6 +398,11 @@ describe("Running the weekly draw", () => {
     expect(next.prizeAmount.toString()).toBe(draw.prizeAmount.toString());
     const carried = await prisma.drawEntry.findFirstOrThrow({ where: { drawId: next.id, userId: player.id } });
     expect(carried.guaranteed).toBe(true);
+
+    const summary = await prisma.emailOutbox.findUniqueOrThrow({ where: { dedupeKey: `draw-summary-${draw.id}-${admin.id}` } });
+    const payload = summary.payload as { title: string; lines: string[] };
+    expect(payload.title).toMatch(/^Weekly draw cancelled/);
+    expect(payload.lines.join("\n")).toMatch(/fewer than two eligible entries/);
   });
 
   it("creates no more matches than the configured cap, so the weekly cost stays at most £150", async () => {
@@ -527,6 +554,10 @@ describe("Playing a prize match", () => {
 
     const matchId = await createPrizeMatch(adminToken, a.id, b.id);
     expect(await prisma.emailOutbox.count({ where: { template: "draw.match-drawn", userId: { in: [a.id, b.id] } } })).toBe(2);
+    // Every admin hears the match was made, including the one who made it.
+    const created = await prisma.emailOutbox.findUniqueOrThrow({ where: { dedupeKey: `draw-created-${matchId}-${admin.id}` } });
+    expect(created).toMatchObject({ template: "admin.alert", toEmail: admin.email });
+    expect((created.payload as { title: string }).title).toBe("Prize match created: Alpha vs Bravo");
 
     // Not live yet: can't start.
     const offline = await callApi("POST", `/api/draws/matches/${matchId}/start`, { sessionToken: aToken, body: {} });
@@ -634,5 +665,33 @@ describe("Playing a prize match", () => {
       await withTransaction((tx) => voidNoShowMatch(tx, betId));
     }
     expect((await escrowOf(betId)).toString()).toBe("0");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Worker failure alert
+// ---------------------------------------------------------------------------
+
+describe("Weekly draw worker failure alert", () => {
+  it("emails every admin after the last attempt fails, at most once an hour", async () => {
+    const { onWeeklyDrawJobFailed } = await import("../../src/workers/weekly-draw.worker.js");
+    const admin = await makeUser({ role: "ADMIN", kick: false });
+    const now = new Date("2031-03-02T20:05:00Z");
+    const key = `draw-failed-2031-03-02T20-${admin.id}`;
+    const err = new Error("connection reset");
+
+    // An earlier attempt is retried, so nobody is emailed yet.
+    expect(await onWeeklyDrawJobFailed({ id: "1", attemptsMade: 1, opts: { attempts: 3 } }, err, now)).toBe(false);
+    expect(await prisma.emailOutbox.count({ where: { dedupeKey: key } })).toBe(0);
+
+    expect(await onWeeklyDrawJobFailed({ id: "1", attemptsMade: 3, opts: { attempts: 3 } }, err, now)).toBe(true);
+    const email = await prisma.emailOutbox.findUniqueOrThrow({ where: { dedupeKey: key } });
+    expect(email).toMatchObject({ template: "admin.alert", toEmail: admin.email });
+    expect((email.payload as { detail: string }).detail).toContain("connection reset");
+
+    // The next scan fails a minute later: still one email this hour.
+    const later = new Date(now.getTime() + 60_000);
+    await onWeeklyDrawJobFailed({ id: "2", attemptsMade: 3, opts: { attempts: 3 } }, err, later);
+    expect(await prisma.emailOutbox.count({ where: { dedupeKey: key } })).toBe(1);
   });
 });

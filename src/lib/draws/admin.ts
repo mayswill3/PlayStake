@@ -21,7 +21,7 @@ import { recordAdminAction } from "@/lib/admin/audit";
 import { centsToDollars, dollarsToCents } from "@/lib/utils/money";
 import { hasAcceptedRefereeCode } from "@/lib/compliance/rules-acceptance";
 import { STREAM_GAME_CATALOGUE, isStreamGameType, type StreamGameType } from "@/lib/games/catalogue";
-import { emailDrawMatchDrawn } from "@/lib/email/events";
+import { emailDrawMatchCreatedToStaff, emailDrawMatchDrawn } from "@/lib/email/events";
 import { DRAW_CONFIG } from "./config";
 import { assertDrawEligible } from "./eligibility";
 import { addLondonDays, nextDrawWeekStart } from "./london-time";
@@ -288,6 +288,7 @@ export async function createAdminPrizeMatch(input: AdminPrizeMatchInput, actor: 
   });
 
   await emailDrawMatchDrawn(match.id);
+  await emailDrawMatchCreatedToStaff(match.id);
   return match;
 }
 

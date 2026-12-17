@@ -38,7 +38,9 @@ import { recordAdminAction } from "@/lib/admin/audit";
 import { centsToDollars } from "@/lib/utils/money";
 import {
   emailDrawCarriedOver,
+  emailDrawDeferredToStaff,
   emailDrawMatchDrawn,
+  emailDrawRunSummaryToStaff,
 } from "@/lib/email/events";
 import { DRAW_CONFIG } from "./config";
 import { checkDrawEligibility, type DrawEligibility } from "./eligibility";
@@ -339,6 +341,10 @@ export async function runDraw(drawId: string, options: RunDrawOptions): Promise<
       nextClosesAt: result.nextDraw.closesAt,
     });
   }
+  // Every admin gets the summary: entries, matches, carry-overs or cancellation.
+  await emailDrawRunSummaryToStaff(drawId).catch((error) => {
+    console.error("[draws] run summary email failed", drawId, error);
+  });
 
   return {
     outcome: result.cancelled ? "cancelled" : "drawn",
@@ -394,11 +400,22 @@ export async function runDueDraws(now: Date = new Date()): Promise<DrawScanResul
     select: { id: true },
   });
   const runs: RunDrawResult[] = [];
+  const failures: string[] = [];
   for (const draw of due) {
-    runs.push(await runDraw(draw.id, { runBy: "schedule", now }));
+    // One draw failing mustn't stop the others, or the match updates below.
+    try {
+      const run = await runDraw(draw.id, { runBy: "schedule", now });
+      runs.push(run);
+      if (run.outcome === "deferred") await emailDrawDeferredToStaff(draw.id, run.reason);
+    } catch (error) {
+      failures.push(`draw ${draw.id}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   const matchesUpdated = await reconcileDrawMatches(now);
+  // Fail the job so it's retried, reported to Sentry and emailed to admins
+  // (see the weekly-draw worker).
+  if (failures.length > 0) throw new Error(`Draw run failed: ${failures.join("; ")}`);
   return { runs, matchesUpdated };
 }
 

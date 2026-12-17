@@ -122,7 +122,14 @@ type Payloads = {
   // --- Follows (marketing: needs consent) --------------------------------
   'follow.streamer-live': { name: string; streamerName: string; gameName: string | null; channelSlug: string };
   // --- Admin (to the ops inbox, not players) ------------------------------
-  'admin.alert': { title: string; detail: string; url?: string | null };
+  'admin.alert': {
+    title: string;
+    detail: string;
+    url?: string | null;
+    /** Extra paragraphs after the detail, e.g. one line per match. */
+    lines?: string[];
+    facts?: Array<{ label: string; value: string }>;
+  };
   // --- Weekly prize draw -----------------------------------------------------
   'draw.entered': { name: string; game: string; closesAt: string; prize: string; games: number };
   'draw.match-drawn': {
@@ -782,7 +789,8 @@ const TEMPLATES: { [N in EmailTemplateName]: TemplateDefinition<Payloads[N]> } =
     content: (p) => ({
       eyebrow: 'Admin',
       heading: p.title,
-      paragraphs: [p.detail],
+      paragraphs: [p.detail, ...(p.lines ?? [])],
+      ...(p.facts?.length ? { facts: p.facts } : {}),
       ...(p.url ? { cta: { label: 'Open admin', url: p.url } } : {}),
     }),
   },
