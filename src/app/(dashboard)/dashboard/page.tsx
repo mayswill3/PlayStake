@@ -184,7 +184,10 @@ export default function DashboardPage() {
         </div>
         <div className="rounded-[var(--ps-radius-lg)] border border-[var(--ps-border-light)] dark:border-[var(--ps-border-dark)] bg-ps-paper-elevated dark:bg-ps-ink-2 p-6">
           <div className="h-6 w-32 bg-ps-paper dark:bg-ps-ink-3 rounded-[var(--ps-radius-md)] animate-pulse mb-4" />
-          {Array.from({ length: 5 }, (_, i) => <SkeletonTableRow key={i} cols={4} />)}
+          {/* Rows need a table around them, or the HTML is invalid and React warns. */}
+          <table className="w-full" aria-hidden="true">
+            <tbody>{Array.from({ length: 5 }, (_, i) => <SkeletonTableRow key={i} cols={4} />)}</tbody>
+          </table>
         </div>
       </div>
     );
