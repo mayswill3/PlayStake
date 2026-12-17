@@ -11,6 +11,7 @@ import {
   SimpleWayToPlay,
 } from '@/components/home/HomeSections';
 import { JoinBeta } from '@/components/home/JoinBeta';
+import { DrawHomeCard } from '@/components/draws/DrawHomeCard';
 import {
   createPublicMetadata,
   DEFAULT_SEO_DESCRIPTION,
@@ -64,6 +65,7 @@ export default function HomePage() {
       <DemoVideoProvider>
         <main id="main-content">
           <HomeHero />
+          <DrawHomeCard />
           <FindYourGame />
           <SimpleWayToPlay />
           <RefereeReview />
