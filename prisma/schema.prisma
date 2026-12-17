@@ -210,6 +210,9 @@ enum TransactionType {
   DEVELOPER_SHARE
   REFEREE_FEE
   ADJUSTMENT
+  /// PlayStake puts up the prize for a prize match (weekly draw or admin-made):
+  /// PLATFORM_REVENUE -> the bet's escrow. A void sends it back the same way.
+  PRIZE_FUNDING
 }
 
 enum TransactionStatus {
@@ -424,6 +427,9 @@ model User {
   amlCasesAssigned     AmlCase[]                @relation("AmlAssignee")
   amlCaseNotes         AmlCaseNote[]
   adminAuditActions    AdminAuditLog[]
+  drawEntries          DrawEntry[]
+  drawMatchesAsA       DrawMatch[]              @relation("DrawPlayerA")
+  drawMatchesAsB       DrawMatch[]              @relation("DrawPlayerB")
 
   @@index([email], map: "idx_user_email")
   @@index([stripeCustomerId], map: "idx_user_stripe_customer")
@@ -680,6 +686,9 @@ model Bet {
   currency             String       @default("GBP") @db.VarChar(3)
   status               BetStatus    @default(PENDING_CONSENT)
   matchType            BetMatchType @default(GAME_LOBBY) @map("match_type")
+  /// Who put the money in escrow. PLATFORM bets are prize matches: neither
+  /// player stakes anything, and a void returns the money to PlayStake.
+  fundingSource        BetFundingSource @default(PLAYERS) @map("funding_source")
   outcome              BetOutcome?
   platformFeePercent   Decimal      @map("platform_fee_percent") @db.Decimal(5, 4)
   platformFeeAmount    Decimal?     @map("platform_fee_amount") @db.Decimal(12, 2)
@@ -711,6 +720,7 @@ model Bet {
   refereeAssignment RefereeAssignment?
   chatMessages      MatchChatMessage[]
   recordings        MatchRecording[]
+  drawMatch         DrawMatch?
 
   @@index([gameId, status], map: "idx_bet_game_status")
   @@index([playerAId, status], map: "idx_bet_player_a_status")
@@ -1637,4 +1647,227 @@ model MatchRecording {
   @@unique([betId, role, segment], map: "uq_match_recording_role_segment")
   @@index([retainUntil], map: "idx_match_recording_retain")
   @@map("match_recordings")
+}
+
+// =============================================================================
+// ESPORTS CONTENT (public /esports pages)
+// =============================================================================
+// Editorial records of professional tournaments for the two games we support,
+// entered by staff from published sources. Nothing here touches wagering:
+// these are not PlayStake matches and nothing can be staked on them.
+//
+// Standings are plain text only (placing, name, team, country): no player
+// photos, profiles or social links, under the advertising rules on people
+// under 25 (see src/lib/esports/types.ts).
+// =============================================================================
+
+enum EsportsEventStatus {
+  UPCOMING
+  COMPLETED
+}
+
+model EsportsGame {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// URL slug of the hub page: /esports/<slug>. Matches ESPORTS_HUBS.
+  slug      String   @unique @db.VarChar(50)
+  name      String   @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  events EsportsEvent[]
+
+  @@map("esports_games")
+}
+
+model EsportsEvent {
+  id        String             @id @default(uuid()) @db.Uuid
+  gameId    String             @map("game_id") @db.Uuid
+  /// URL slug, unique within the game: /esports/<game>/<slug>.
+  slug      String             @db.VarChar(120)
+  name      String             @db.VarChar(200)
+  startDate DateTime           @map("start_date") @db.Date
+  endDate   DateTime?          @map("end_date") @db.Date
+  /// Played online. When false, `location` is the venue or city.
+  online    Boolean            @default(false)
+  location  String?            @db.VarChar(200)
+  organiser String?            @db.VarChar(200)
+  /// As published by the organiser, e.g. "US$100,000". Null when not known.
+  prizePool String?            @map("prize_pool") @db.VarChar(100)
+  status    EsportsEventStatus @default(UPCOMING)
+  /// [{ placing, name, team?, country? }] — see EsportsStanding.
+  standings Json               @default("[]")
+  recap     String?            @db.Text
+  /// [{ label, url }] — where the facts on the page come from.
+  sources   Json               @default("[]")
+  /// Only published events are shown publicly or listed in the sitemap.
+  published Boolean            @default(false)
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
+
+  game EsportsGame @relation(fields: [gameId], references: [id], onDelete: Restrict)
+
+  @@unique([gameId, slug], map: "uq_esports_event_game_slug")
+  @@index([published, status, startDate], map: "idx_esports_event_listing")
+  @@map("esports_events")
+}
+
+// =============================================================================
+// WEEKLY PRIZE DRAW
+// =============================================================================
+// A free weekly draw: verified players enter at no cost, and when entries close
+// the draw pairs them at random to play a match for a prize PlayStake funds.
+// Settings live in src/lib/draws/config.ts; each draw stores its own prize and
+// game count so changing the config never alters a past draw.
+
+/// Who put the money in a bet's escrow.
+enum BetFundingSource {
+  /// Both players staked the same amount (every match before the draw).
+  PLAYERS
+  /// PlayStake funded the prize. Neither player staked anything.
+  PLATFORM
+}
+
+enum WeeklyDrawStatus {
+  OPEN
+  /// Reserved for "closed, not yet drawn". The draw run moves straight from
+  /// OPEN to DRAWN in one transaction, so no row stays here today.
+  CLOSED
+  DRAWN
+  CANCELLED
+}
+
+enum DrawEntryType {
+  FREE
+  /// Reserved for a later paid route. Nothing creates PAID entries, and entry
+  /// must never require a payment, stake or deposit while it is unused.
+  PAID
+}
+
+enum DrawGameChoice {
+  EA_SPORTS_FC_27
+  TEKKEN_8
+  /// Happy to play either: fills gaps in whichever pool needs a player.
+  EITHER
+}
+
+enum DrawMatchSource {
+  /// Paired by a weekly draw.
+  DRAW
+  /// Two players an admin picked by hand.
+  ADMIN
+}
+
+enum DrawMatchStatus {
+  /// Waiting for both players to be live and start it.
+  SCHEDULED
+  /// One player pressed Start; waiting for the other to accept.
+  PENDING_START
+  /// A funded bet exists and is being played or refereed.
+  STARTED
+  /// The bet settled: the prize has been paid.
+  PLAYED
+  /// Not played by the play-by deadline. No prize.
+  LAPSED
+  CANCELLED
+}
+
+model WeeklyDraw {
+  id            String           @id @default(uuid()) @db.Uuid
+  /// Monday 00:00 Europe/London, stored in UTC.
+  weekStart     DateTime         @unique(map: "uq_weekly_draw_week_start") @map("week_start")
+  /// Entries close (Sunday 20:00 Europe/London by default), stored in UTC.
+  closesAt      DateTime         @map("closes_at")
+  status        WeeklyDrawStatus @default(OPEN)
+  /// GBP. Copied from config when the draw is created.
+  prizeAmount   Decimal          @map("prize_amount") @db.Decimal(12, 2)
+  gamesPerMatch Int              @map("games_per_match")
+  maxMatches    Int              @map("max_matches")
+  entryMode     String           @default("free") @map("entry_mode") @db.VarChar(20)
+  /// 32 random bytes, hex. With entrantOrder it reproduces shuffledOrder.
+  randomSeed    String?          @map("random_seed") @db.VarChar(64)
+  /// Entry ids considered, in the fixed order the shuffle starts from.
+  entrantOrder  Json?            @map("entrant_order")
+  /// The same ids after the seeded shuffle (carried-over players then moved first).
+  shuffledOrder Json?            @map("shuffled_order")
+  /// What the run did: pairs, leftovers, exclusions, whether the cap was hit.
+  drawLog       Json?            @map("draw_log")
+  drawnAt       DateTime?        @map("drawn_at")
+  /// "schedule" or "admin".
+  runBy         String?          @map("run_by") @db.VarChar(20)
+  runByUserId   String?          @map("run_by_user_id") @db.Uuid
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  entries DrawEntry[]
+  matches DrawMatch[]
+
+  @@index([status, closesAt], map: "idx_weekly_draw_status_closes")
+  @@map("weekly_draws")
+}
+
+model DrawEntry {
+  id                String         @id @default(uuid()) @db.Uuid
+  drawId            String         @map("draw_id") @db.Uuid
+  userId            String         @map("user_id") @db.Uuid
+  entryType         DrawEntryType  @default(FREE) @map("entry_type")
+  gameChoice        DrawGameChoice @map("game_choice")
+  /// Only qualified entries are drawn. Always true today; a later skill stage
+  /// can set it from a pass mark.
+  qualified         Boolean        @default(true)
+  /// Reserved for that skill stage.
+  skillScore        Int?           @map("skill_score")
+  /// Placed first in the draw: left without an opponent last week, or moved
+  /// from a cancelled draw.
+  guaranteed        Boolean        @default(false)
+  carriedFromDrawId String?        @map("carried_from_draw_id") @db.Uuid
+  /// Set when the run found the player no longer eligible, with the reason.
+  ineligibleReason  String?        @map("ineligible_reason") @db.VarChar(300)
+  createdAt         DateTime       @default(now()) @map("created_at")
+
+  draw WeeklyDraw @relation(fields: [drawId], references: [id], onDelete: Restrict)
+  user User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([drawId, userId], map: "uq_draw_entry_draw_user")
+  @@index([userId], map: "idx_draw_entry_user")
+  @@map("draw_entries")
+}
+
+model DrawMatch {
+  id                    String          @id @default(uuid()) @db.Uuid
+  /// Null for a match an admin made by hand.
+  drawId                String?         @map("draw_id") @db.Uuid
+  source                DrawMatchSource @default(DRAW)
+  /// Order in the draw (1-based); null for admin-made matches.
+  position              Int?
+  playerAId             String          @map("player_a_id") @db.Uuid
+  playerBId             String          @map("player_b_id") @db.Uuid
+  /// A stream game type from src/lib/games/catalogue.ts.
+  gameType              String          @map("game_type") @db.VarChar(40)
+  /// GBP; the winner's prize. Funded as half per side so settlement holds.
+  prizeAmount           Decimal         @map("prize_amount") @db.Decimal(12, 2)
+  gamesPerMatch         Int             @map("games_per_match")
+  playBy                DateTime        @map("play_by")
+  status                DrawMatchStatus @default(SCHEDULED)
+  /// The current funded bet. A voided attempt is unlinked and the pairing
+  /// goes back to SCHEDULED; earlier bets keep drawMatchId in gameMetadata.
+  betId                 String?         @unique(map: "uq_draw_match_bet") @map("bet_id") @db.Uuid
+  startRequestedById    String?         @map("start_requested_by_id") @db.Uuid
+  startRequestExpiresAt DateTime?       @map("start_request_expires_at")
+  outcome               BetOutcome?
+  playedAt              DateTime?       @map("played_at")
+  /// The admin who made or last changed the match by hand.
+  createdById           String?         @map("created_by_id") @db.Uuid
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
+
+  draw    WeeklyDraw? @relation(fields: [drawId], references: [id], onDelete: Restrict)
+  playerA User        @relation("DrawPlayerA", fields: [playerAId], references: [id], onDelete: Restrict)
+  playerB User        @relation("DrawPlayerB", fields: [playerBId], references: [id], onDelete: Restrict)
+  bet     Bet?        @relation(fields: [betId], references: [id], onDelete: Restrict)
+
+  @@unique([drawId, position], map: "uq_draw_match_position")
+  @@index([playerAId, status], map: "idx_draw_match_player_a")
+  @@index([playerBId, status], map: "idx_draw_match_player_b")
+  @@index([status, playBy], map: "idx_draw_match_status_play_by")
+  @@map("draw_matches")
 }

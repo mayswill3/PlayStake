@@ -29,6 +29,7 @@ import { useToast } from '@/components/ui/Toast';
 import { LiveNowRail } from '@/components/kick/LiveNowRail';
 import { LiveMatchesCarousel } from '@/components/matches/LiveMatchesCarousel';
 import { GoLiveBanner } from '@/components/kick/GoLiveBanner';
+import { DrawMatchesNotice } from '@/components/draws/DrawMatchesNotice';
 import { useAuthLayout } from '@/hooks/useAuthLayout';
 import { ResolvesIn } from '@/components/bets/ResolvesIn';
 import { formatCents, formatPercent, formatDate } from '@/lib/utils/format';
@@ -183,7 +184,10 @@ export default function DashboardPage() {
         </div>
         <div className="rounded-[var(--ps-radius-lg)] border border-[var(--ps-border-light)] dark:border-[var(--ps-border-dark)] bg-ps-paper-elevated dark:bg-ps-ink-2 p-6">
           <div className="h-6 w-32 bg-ps-paper dark:bg-ps-ink-3 rounded-[var(--ps-radius-md)] animate-pulse mb-4" />
-          {Array.from({ length: 5 }, (_, i) => <SkeletonTableRow key={i} cols={4} />)}
+          {/* Rows need a table around them, or the HTML is invalid and React warns. */}
+          <table className="w-full" aria-hidden="true">
+            <tbody>{Array.from({ length: 5 }, (_, i) => <SkeletonTableRow key={i} cols={4} />)}</tbody>
+          </table>
         </div>
       </div>
     );
@@ -235,6 +239,9 @@ export default function DashboardPage() {
             </div>
           </Link>
         )}
+
+        {/* Drawn (or admin-picked) prize matches waiting to be played. */}
+        <DrawMatchesNotice />
 
         {/* Prominent Go Live entry point — the sidebar card is easy to miss. */}
         <GoLiveBanner />

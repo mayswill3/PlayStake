@@ -103,6 +103,14 @@ const SCHEDULES: ScheduleEntry[] = [
     jobName: "onboarding-reminders",
     pattern: "0 10 * * *", // daily at 10:00 UTC, not overnight
   },
+  {
+    queueName: QUEUE_NAMES.WEEKLY_DRAW,
+    jobName: "weekly-draw-scan",
+    // Every minute rather than a cron at 20:00: closing times are stored as
+    // exact instants (Europe/London, BST-aware), so the scan just runs any
+    // draw whose time has come, and catches up after any downtime.
+    every: 60_000,
+  },
 ];
 
 // ---------------------------------------------------------------------------

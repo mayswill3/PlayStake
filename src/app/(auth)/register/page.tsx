@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Input } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Button } from '@/components/ui/Button';
 import { trackEvent } from '@/lib/analytics';
+import { safeReturnPath } from '@/lib/utils/return-path';
 
 function getPasswordStrength(pw: string): { score: number; label: string; color: string } {
   let score = 0;
@@ -34,6 +35,14 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // Where to go after signing in, e.g. back to /weekly-draw. Read from the URL
+  // directly: useSearchParams would need a Suspense boundary on this page.
+  const [next, setNext] = useState<string | null>(null);
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('next');
+    if (requested) setNext(safeReturnPath(requested));
+  }, []);
+  const loginHref = next ? `/login?next=${encodeURIComponent(next)}` : '/login';
 
   const strength = getPasswordStrength(password);
 
@@ -71,7 +80,7 @@ export default function RegisterPage() {
       }
 
       trackEvent('sign_up', { method: 'email' });
-      router.push('/login?registered=1');
+      router.push(next ? `/login?registered=1&next=${encodeURIComponent(next)}` : '/login?registered=1');
     } catch {
       setError('Something went wrong. Please try again.');
       setLoading(false);
@@ -175,7 +184,7 @@ export default function RegisterPage() {
 
       <p className="mt-4 text-center text-sm text-fg-secondary">
         Already have an account?{' '}
-        <Link href="/login" className="text-brand-600 hover:text-brand-700 font-semibold transition-colors">
+        <Link href={loginHref} className="text-brand-600 hover:text-brand-700 font-semibold transition-colors">
           Sign in
         </Link>
       </p>

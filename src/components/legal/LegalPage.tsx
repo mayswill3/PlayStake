@@ -14,7 +14,13 @@ type LegalPageProps = {
   title: string;
   summary: string;
   lastUpdated: string;
+  /** Machine-readable form of lastUpdated, e.g. "2026-12-11". */
+  lastUpdatedIso?: string;
   toc: TocItem[];
+  /** Shown above the page card, e.g. a breadcrumb trail. */
+  breadcrumbs?: React.ReactNode;
+  /** The "Looking for the other policy?" links under the card. */
+  showPolicyLinks?: boolean;
   children: React.ReactNode;
 };
 
@@ -23,7 +29,10 @@ export function LegalPage({
   title,
   summary,
   lastUpdated,
+  lastUpdatedIso = '2026-07-29',
   toc,
+  breadcrumbs,
+  showPolicyLinks = true,
   children,
 }: LegalPageProps) {
   return (
@@ -82,6 +91,7 @@ export function LegalPage({
           </aside>
 
           <article className="min-w-0">
+            {breadcrumbs}
             <div className="overflow-hidden rounded-2xl border border-[var(--ps-border-light)] bg-white shadow-ps-shadow-sm dark:border-[var(--ps-border-dark)] dark:bg-ps-ink-2">
               <div className="border-b border-[var(--ps-border-light)] bg-gradient-to-br from-ps-lime/10 via-transparent to-ps-cyan/10 p-6 dark:border-[var(--ps-border-dark)] sm:p-9">
                 <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-ps-lime/15 text-ps-lime-strong dark:text-ps-lime">
@@ -102,32 +112,34 @@ export function LegalPage({
                 </p>
                 <p className="mt-5 text-xs text-ps-muted dark:text-ps-muted-on-dark">
                   Last updated:{' '}
-                  <time dateTime="2026-07-29">{lastUpdated}</time>
+                  <time dateTime={lastUpdatedIso}>{lastUpdated}</time>
                 </p>
               </div>
 
               <div className="p-6 sm:p-9">{children}</div>
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ps-border-light)] bg-white/70 px-5 py-4 text-sm dark:border-[var(--ps-border-dark)] dark:bg-ps-ink-2/70">
-              <span className="text-ps-muted dark:text-ps-muted-on-dark">
-                Looking for the other policy?
-              </span>
-              <div className="flex items-center gap-4 font-semibold">
-                <Link
-                  href="/terms"
-                  className="text-ps-lime-strong hover:underline dark:text-ps-lime"
-                >
-                  Terms
-                </Link>
-                <Link
-                  href="/privacy"
-                  className="text-ps-lime-strong hover:underline dark:text-ps-lime"
-                >
-                  Privacy
-                </Link>
+            {showPolicyLinks && (
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ps-border-light)] bg-white/70 px-5 py-4 text-sm dark:border-[var(--ps-border-dark)] dark:bg-ps-ink-2/70">
+                <span className="text-ps-muted dark:text-ps-muted-on-dark">
+                  Looking for the other policy?
+                </span>
+                <div className="flex items-center gap-4 font-semibold">
+                  <Link
+                    href="/terms"
+                    className="text-ps-lime-strong hover:underline dark:text-ps-lime"
+                  >
+                    Terms
+                  </Link>
+                  <Link
+                    href="/privacy"
+                    className="text-ps-lime-strong hover:underline dark:text-ps-lime"
+                  >
+                    Privacy
+                  </Link>
+                </div>
               </div>
-            </div>
+            )}
           </article>
         </div>
       </main>

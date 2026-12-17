@@ -10,6 +10,7 @@ import {
 import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcrypt";
 import { transfer } from "../src/lib/ledger/transfer.js";
+import { seedEsportsGames } from "./esports-games.js";
 
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL!,
@@ -330,6 +331,8 @@ async function main() {
     betCount++;
   }
   console.log(`  Demo bets:        ${betCount} bets across ${games.length} games`);
+
+  console.log(`  Esports games:    ${await seedEsportsGames(prisma)}`);
 
   console.log("\nSeed completed successfully.");
 }
