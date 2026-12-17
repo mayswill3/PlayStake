@@ -1,9 +1,11 @@
 import {
+  BetFundingSource,
   BetOutcome,
   BetStatus,
   KycStatus,
   RefereeAssignmentStatus,
   RefereeProfileStatus,
+  UserRole,
   type Prisma,
 } from "../../../generated/prisma/client";
 import { prisma, withTransaction, type TxClient } from "@/lib/db/client";
@@ -26,12 +28,32 @@ import {
   emailRefereeApplicationReceived,
   emailRefereeDecision,
 } from "@/lib/email/events";
+import { DRAW_CONFIG } from "@/lib/draws/config";
 
 export const REFEREE_DISPUTE_WINDOW_MS = 15 * 60 * 1000;
 
 /** How long an OPEN assignment may sit unclaimed before the match is voided
- *  and both stakes refunded. Matches the general no-show window. */
+ *  and both stakes refunded. Matches the general no-show window. Prize matches
+ *  (weekly draw) wait longer for staff: DRAW_CONFIG.refereeClaimWindowMs. */
 export const REFEREE_CLAIM_TTL_MS = 10 * 60 * 1000;
+
+/** The unclaimed window for an assignment, by who funded the match. */
+export function refereeClaimTtlMs(fundingSource: BetFundingSource): number {
+  return fundingSource === BetFundingSource.PLATFORM
+    ? DRAW_CONFIG.refereeClaimWindowMs
+    : REFEREE_CLAIM_TTL_MS;
+}
+
+/**
+ * Prize matches (the weekly draw, and prize matches admins make) are refereed
+ * by PlayStake staff, so no referee fee is due on them. Ordinary referees
+ * never see or claim them; admins see and claim only them, using a staff
+ * referee profile set up from the admin Weekly Draw page.
+ */
+async function isStaff(userId: string, db: TxClient | typeof prisma = prisma): Promise<boolean> {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { role: true } });
+  return user?.role === UserRole.ADMIN;
+}
 /** How long a claimed referee may stall before starting the match. The
  *  assignment is released back to OPEN so another referee can take it. */
 export const REFEREE_START_TTL_MS = 5 * 60 * 1000;
@@ -254,17 +276,22 @@ export async function listRefereeAssignments(userId: string, scope: string) {
   }
 
   const gameIds = profile.qualifications.map((item) => item.gameId);
+  const claimable = {
+    status: BetStatus.MATCHED,
+    playerAId: { not: userId },
+    playerBId: { not: userId },
+    // Not a match for anyone the referee follows, is followed by or has a block with.
+    ...betWithoutRefereeLinks(userId),
+  } satisfies Prisma.BetWhereInput;
   const candidates = await prisma.refereeAssignment.findMany({
     where: {
       status: RefereeAssignmentStatus.OPEN,
-      bet: {
-        gameId: { in: gameIds },
-        status: BetStatus.MATCHED,
-        playerAId: { not: userId },
-        playerBId: { not: userId },
-        // Not a match for anyone the referee follows, is followed by or has a block with.
-        ...betWithoutRefereeLinks(userId),
-      },
+      OR: [
+        { bet: { ...claimable, gameId: { in: gameIds }, fundingSource: BetFundingSource.PLAYERS } },
+        ...((await isStaff(userId))
+          ? [{ bet: { ...claimable, fundingSource: BetFundingSource.PLATFORM } }]
+          : []),
+      ],
     },
     include: assignmentInclude,
     orderBy: { createdAt: "asc" },
@@ -292,6 +319,14 @@ export async function claimAssignment(
   context?: AuditContext,
 ) {
   return withTransaction(async (tx) => {
+    const target = await tx.refereeAssignment.findUnique({
+      where: { id: assignmentId },
+      select: { bet: { select: { fundingSource: true } } },
+    });
+    if (target?.bet.fundingSource === BetFundingSource.PLATFORM) {
+      return claimPrizeMatchAsStaff(tx, userId, assignmentId, context);
+    }
+
     const profile = await tx.refereeProfile.findUnique({
       where: { userId },
       include: {
@@ -347,38 +382,114 @@ export async function claimAssignment(
     if (!profile.qualifications.some((item) => item.gameId === assignment.bet.gameId)) {
       throw new AuthorizationError("You are not qualified for this game");
     }
-    if (!isAssignmentStillEligible(assignment)) {
-      throw new ConflictError("Both players must still be live on the same declared game");
-    }
-
-    const conflicting = await tx.refereeAssignment.count({
-      where: {
-        refereeProfileId: profile.id,
-        status: { in: [...activeAssignmentStatuses] },
-      },
-    });
-    if (conflicting > 0) throw new ConflictError("You already have an active match");
-
-    const updated = await tx.refereeAssignment.update({
-      where: { id: assignmentId },
-      data: {
-        refereeProfileId: profile.id,
-        status: RefereeAssignmentStatus.ASSIGNED,
-        claimedAt: new Date(),
-        version: { increment: 1 },
-      },
-      include: assignmentInclude,
-    });
-    await appendRefereeAudit(tx, {
-      assignmentId,
-      actorUserId: userId,
-      action: "REFEREE_CLAIMED",
-      // Recorded so a later dispute review can see the conflict check ran.
-      details: { version: updated.version, socialLinkCheck: "no follow or block with either player" },
-      context,
-    });
-    return updated;
+    return completeClaim(tx, { userId, profileId: profile.id, assignment, context });
   });
+}
+
+/**
+ * An admin claims a prize match. Staff skip the availability toggle, game
+ * qualifications and the KYC/Kick-connection check ordinary referees need,
+ * but keep everything that protects the players: the Referee Code, not
+ * refereeing their own match or anyone they're linked to, both players
+ * still live, and one active match at a time.
+ */
+async function claimPrizeMatchAsStaff(
+  tx: TxClient,
+  userId: string,
+  assignmentId: string,
+  context?: AuditContext,
+) {
+  if (!(await isStaff(userId, tx))) {
+    throw new AuthorizationError("Prize matches are refereed by PlayStake staff");
+  }
+  const profile = await tx.refereeProfile.findUnique({ where: { userId } });
+  if (!profile || profile.status !== RefereeProfileStatus.APPROVED) {
+    throw new AuthorizationError(
+      "Set up refereeing for draw matches on the admin Weekly Draw page first",
+    );
+  }
+  if (!hasAcceptedRefereeCode(profile)) throw new RefereeCodeRequiredError();
+
+  const rows: Array<{ status: RefereeAssignmentStatus }> = await tx.$queryRaw`
+    SELECT status FROM referee_assignments
+    WHERE id = ${assignmentId}::uuid
+    FOR UPDATE
+  `;
+  if (!rows[0]) throw new NotFoundError("Referee assignment not found");
+  if (rows[0].status !== RefereeAssignmentStatus.OPEN) {
+    throw new ConflictError("This match has already been claimed");
+  }
+  const assignment = await tx.refereeAssignment.findUniqueOrThrow({
+    where: { id: assignmentId },
+    include: assignmentInclude,
+  });
+  if (assignment.bet.playerAId === userId || assignment.bet.playerBId === userId) {
+    throw new AuthorizationError("Players cannot referee their own match");
+  }
+  const players = [assignment.bet.playerAId, assignment.bet.playerBId].filter((id): id is string => Boolean(id));
+  for (const playerId of players) {
+    if (await areSociallyLinked(userId, playerId, tx)) {
+      throw new AuthorizationError(
+        "You can't referee this match: you follow, are followed by or have blocked one of the players.",
+      );
+    }
+  }
+  return completeClaim(tx, {
+    userId,
+    profileId: profile.id,
+    assignment,
+    context,
+    extraDetails: { staffPrizeMatch: true },
+  });
+}
+
+/** The end of every claim: still live, one match at a time, then assign. */
+async function completeClaim(
+  tx: TxClient,
+  input: {
+    userId: string;
+    profileId: string;
+    assignment: Prisma.RefereeAssignmentGetPayload<{ include: typeof assignmentInclude }>;
+    context?: AuditContext;
+    extraDetails?: Record<string, unknown>;
+  },
+) {
+  const { userId, profileId, assignment, context } = input;
+  if (!isAssignmentStillEligible(assignment)) {
+    throw new ConflictError("Both players must still be live on the same declared game");
+  }
+
+  const conflicting = await tx.refereeAssignment.count({
+    where: {
+      refereeProfileId: profileId,
+      status: { in: [...activeAssignmentStatuses] },
+    },
+  });
+  if (conflicting > 0) throw new ConflictError("You already have an active match");
+
+  const updated = await tx.refereeAssignment.update({
+    where: { id: assignment.id },
+    data: {
+      refereeProfileId: profileId,
+      status: RefereeAssignmentStatus.ASSIGNED,
+      claimedAt: new Date(),
+      version: { increment: 1 },
+    },
+    include: assignmentInclude,
+  });
+  await appendRefereeAudit(tx, {
+    assignmentId: assignment.id,
+    actorUserId: userId,
+    action: "REFEREE_CLAIMED",
+    // Recorded so a later dispute review can see the conflict check ran.
+    details: {
+      version: updated.version,
+      socialLinkCheck: "no follow or block with either player",
+      ...input.extraDetails,
+    },
+    context,
+  });
+  return updated;
 }
 
 export async function advanceAssignment(
@@ -601,25 +712,33 @@ export async function countClaimableAssignments(userId: string): Promise<number>
       qualifications: { select: { gameId: true } },
     },
   });
-  if (
-    !profile ||
-    profile.status !== RefereeProfileStatus.APPROVED ||
-    !profile.isAvailable ||
-    profile.qualifications.length === 0
-  ) {
-    return 0;
-  }
+  if (!profile || profile.status !== RefereeProfileStatus.APPROVED) return 0;
+
+  const claimable = {
+    status: BetStatus.MATCHED,
+    playerAId: { not: userId },
+    playerBId: { not: userId },
+    ...betWithoutRefereeLinks(userId),
+  } satisfies Prisma.BetWhereInput;
+  const ordinary = profile.isAvailable && profile.qualifications.length > 0;
+  const staff = await isStaff(userId);
+  if (!ordinary && !staff) return 0;
 
   return prisma.refereeAssignment.count({
     where: {
       status: RefereeAssignmentStatus.OPEN,
-      bet: {
-        gameId: { in: profile.qualifications.map((item) => item.gameId) },
-        status: BetStatus.MATCHED,
-        playerAId: { not: userId },
-        playerBId: { not: userId },
-        ...betWithoutRefereeLinks(userId),
-      },
+      OR: [
+        ...(ordinary
+          ? [{
+              bet: {
+                ...claimable,
+                gameId: { in: profile.qualifications.map((item) => item.gameId) },
+                fundingSource: BetFundingSource.PLAYERS,
+              },
+            }]
+          : []),
+        ...(staff ? [{ bet: { ...claimable, fundingSource: BetFundingSource.PLATFORM } }] : []),
+      ],
     },
   });
 }
@@ -639,6 +758,8 @@ export type RefereeSweepOutcome =
  * worker's scan and this transaction is never clobbered:
  *
  *   - OPEN and unclaimed past REFEREE_CLAIM_TTL_MS   -> void bet + refund
+ *     (prize matches: DRAW_CONFIG.refereeClaimWindowMs; the refund goes back
+ *     to PlayStake, and the draw pairing can be started again)
  *   - ASSIGNED/READY stalled past REFEREE_START_TTL_MS -> release back to OPEN
  *   - IN_PROGRESS past REFEREE_MATCH_TTL_MS          -> void bet + refund
  *
@@ -659,7 +780,7 @@ export async function sweepRefereeAssignment(
 
   const assignment = await tx.refereeAssignment.findUniqueOrThrow({
     where: { id: assignmentId },
-    include: { bet: { select: { status: true } } },
+    include: { bet: { select: { status: true, fundingSource: true } } },
   });
   if (assignment.bet.status !== BetStatus.MATCHED) return null;
 
@@ -668,7 +789,7 @@ export async function sweepRefereeAssignment(
 
   if (
     assignment.status === RefereeAssignmentStatus.OPEN &&
-    olderThan(assignment.updatedAt, REFEREE_CLAIM_TTL_MS)
+    olderThan(assignment.updatedAt, refereeClaimTtlMs(assignment.bet.fundingSource))
   ) {
     await appendRefereeAudit(tx, {
       assignmentId,

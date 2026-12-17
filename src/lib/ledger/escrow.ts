@@ -3,6 +3,7 @@ import {
   TransactionType,
   TransactionStatus,
   LedgerAccountType,
+  BetFundingSource,
   BetStatus,
 } from "../../../generated/prisma/client";
 import type { TxClient } from "../db/client";
@@ -22,6 +23,12 @@ import { transfer, type TransferResult } from "./transfer";
 
 export interface HoldEscrowInput {
   playerId: string;
+  betId: string;
+  amount: Decimal | string | number;
+  idempotencyKey: string;
+}
+
+export interface FundEscrowFromPlatformInput {
   betId: string;
   amount: Decimal | string | number;
   idempotencyKey: string;
@@ -85,10 +92,55 @@ export class EscrowError extends Error {
  *   4. Update the DeveloperEscrowLimit.currentEscrow for the game's developer.
  *
  * This function should be called when a player consents to a bet or accepts a bet.
+ * It refuses a prize match (fundingSource PLATFORM): nobody stakes on those.
  */
 export async function holdEscrow(
   tx: TxClient,
   input: HoldEscrowInput
+): Promise<TransferResult> {
+  return holdIntoEscrow(tx, input, {
+    fundingSource: BetFundingSource.PLAYERS,
+    sourceAccount: () => getOrCreatePlayerAccount(tx, input.playerId),
+    transactionType: TransactionType.BET_ESCROW,
+    description: `Escrow hold for bet ${input.betId}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// fundEscrowFromPlatform
+// ---------------------------------------------------------------------------
+
+/**
+ * PlayStake puts up one side of a prize match's pot: PLATFORM_REVENUE ->
+ * the bet's escrow. A prize match is funded as two equal halves, exactly like
+ * two stakes, so settlement's checks (escrow = 2 x amount, nets to zero) and
+ * the developer escrow counter behave as they do for any match.
+ *
+ * Only for bets created with fundingSource PLATFORM. refundEscrow sends the
+ * money back to PLATFORM_REVENUE if the match is voided, never to a player.
+ */
+export async function fundEscrowFromPlatform(
+  tx: TxClient,
+  input: FundEscrowFromPlatformInput
+): Promise<TransferResult> {
+  return holdIntoEscrow(tx, input, {
+    fundingSource: BetFundingSource.PLATFORM,
+    sourceAccount: () => getSystemAccount(tx, LedgerAccountType.PLATFORM_REVENUE),
+    transactionType: TransactionType.PRIZE_FUNDING,
+    description: `Prize funding for bet ${input.betId}`,
+  });
+}
+
+/** The shared body of holdEscrow and fundEscrowFromPlatform. */
+async function holdIntoEscrow(
+  tx: TxClient,
+  input: { betId: string; amount: Decimal | string | number; idempotencyKey: string },
+  source: {
+    fundingSource: BetFundingSource;
+    sourceAccount: () => Promise<{ id: string }>;
+    transactionType: TransactionType;
+    description: string;
+  },
 ): Promise<TransferResult> {
   const amount = new Decimal(input.amount.toString());
 
@@ -120,8 +172,16 @@ export async function holdEscrow(
     );
   }
 
-  // Get player account and escrow account
-  const playerAccount = await getOrCreatePlayerAccount(tx, input.playerId);
+  // Players' money never goes into a prize match, and the platform's never
+  // into a staked one.
+  if (bet.fundingSource !== source.fundingSource) {
+    throw new EscrowError(
+      `Bet ${input.betId} is funded by ${bet.fundingSource}, not ${source.fundingSource}`
+    );
+  }
+
+  // Get source account and escrow account
+  const sourceAccount = await source.sourceAccount();
   const escrowAccount = await createEscrowAccount(tx, input.betId);
   const wasAlreadyTransferred = await tx.transaction.findUnique({
     where: { idempotencyKey: input.idempotencyKey },
@@ -130,11 +190,11 @@ export async function holdEscrow(
 
   // Execute the double-entry transfer
   const result = await transfer(tx, {
-    fromAccountId: playerAccount.id,
+    fromAccountId: sourceAccount.id,
     toAccountId: escrowAccount.id,
     amount,
-    transactionType: TransactionType.BET_ESCROW,
-    description: `Escrow hold for bet ${input.betId}`,
+    transactionType: source.transactionType,
+    description: source.description,
     betId: input.betId,
     idempotencyKey: input.idempotencyKey,
   });
@@ -227,10 +287,12 @@ export async function releaseEscrow(
 // ---------------------------------------------------------------------------
 
 /**
- * Refund funds from escrow back to a player.
+ * Refund funds from escrow back to whoever put them in.
  *
  * Used when a bet is cancelled (player A refunded if only they escrowed,
- * both players refunded if matched and voided).
+ * both players refunded if matched and voided). For a prize match
+ * (fundingSource PLATFORM) the money goes back to PLATFORM_REVENUE, whichever
+ * player the caller names: neither player staked it.
  */
 export async function refundEscrow(
   tx: TxClient,
@@ -279,7 +341,10 @@ export async function refundEscrow(
     );
   }
 
-  const playerAccount = await getOrCreatePlayerAccount(tx, input.playerId);
+  const platformFunded = bet.fundingSource === BetFundingSource.PLATFORM;
+  const destination = platformFunded
+    ? await getSystemAccount(tx, LedgerAccountType.PLATFORM_REVENUE)
+    : await getOrCreatePlayerAccount(tx, input.playerId);
   const wasAlreadyTransferred = await tx.transaction.findUnique({
     where: { idempotencyKey: input.idempotencyKey },
     select: { id: true },
@@ -287,10 +352,12 @@ export async function refundEscrow(
 
   const result = await transfer(tx, {
     fromAccountId: escrowAccount.id,
-    toAccountId: playerAccount.id,
+    toAccountId: destination.id,
     amount,
     transactionType: TransactionType.BET_ESCROW_REFUND,
-    description: `Escrow refund for bet ${input.betId}`,
+    description: platformFunded
+      ? `Prize returned to PlayStake for bet ${input.betId}`
+      : `Escrow refund for bet ${input.betId}`,
     betId: input.betId,
     idempotencyKey: input.idempotencyKey,
   });
