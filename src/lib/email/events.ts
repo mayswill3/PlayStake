@@ -24,6 +24,7 @@ import { appUrl } from "./layout";
 import { STREAM_GAME_CATALOGUE, isStreamGameType } from "@/lib/games/catalogue";
 import { formatLondonDateTime } from "@/lib/draws/london-time";
 import { DRAW_CONFIG } from "@/lib/draws/config";
+import { PAYOUTS_ENABLED } from "@/lib/payouts";
 
 type Money = Decimal | string | number;
 
@@ -725,6 +726,7 @@ export async function emailDrawMatchDrawn(drawMatchId: string): Promise<void> {
         prize: money(match.prizeAmount),
         playBy: formatLondonDateTime(match.playBy),
         picked: match.source === "ADMIN",
+        payoutsEnabled: PAYOUTS_ENABLED,
       },
     });
   }
@@ -825,6 +827,7 @@ async function emailDrawMatchResult(betId: string): Promise<void> {
         received: money(outcome === "won" ? prize : outcome === "level" ? prize.div(2) : 0),
         balance: await balanceOf(me.id),
         betId: bet.id,
+        payoutsEnabled: PAYOUTS_ENABLED,
       },
     });
   }

@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { ChevronRight, Gift } from 'lucide-react';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { prizeWithdrawalNote } from '@/lib/payouts';
 import { DrawResults } from './DrawResults';
 import { Countdown, formatPrize, useDrawData, useServerClock } from './shared';
 
@@ -36,6 +37,7 @@ export function DrawHomeCard() {
                 referee. Win more games to take the prize, paid by PlayStake. No stake, no deposit, no purchase.
               </p>
               <p className={`mt-2 text-xs ${muted}`}>21+ · ID verified · Great Britain only · One entry per week</p>
+              <p className={`mt-1 text-xs ${muted}`}>{prizeWithdrawalNote()}</p>
             </div>
 
             <div className="rounded-xl border border-[var(--ps-border-light)] bg-white/80 p-5 dark:border-[var(--ps-border-dark)] dark:bg-ps-ink/80">

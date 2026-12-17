@@ -4,6 +4,7 @@ import { LegalCallout, LegalPage, LegalSection } from '@/components/legal/LegalP
 import { DrawPanel } from '@/components/draws/DrawPanel';
 import { DRAW_CONFIG, maxWeeklyCostPence } from '@/lib/draws/config';
 import { createPublicMetadata } from '@/lib/seo';
+import { prizeArrivalSentence, prizeTermsClause } from '@/lib/payouts';
 
 const prize = `£${DRAW_CONFIG.prizeAmountPence / 100}`;
 const half = `£${DRAW_CONFIG.prizeAmountPence / 200}`;
@@ -55,8 +56,8 @@ export default function WeeklyDrawPage() {
             presses Start and the other accepts. A PlayStake referee watches both streams and records the result.
           </li>
           <li>
-            <strong>Win more of the {games} games to take the {prize}.</strong> It goes into your PlayStake balance as real
-            money you can withdraw. If you finish level, you each get {half}.
+            <strong>Win more of the {games} games to take the {prize}.</strong> {prizeArrivalSentence()} If you finish
+            level, you each get {half}.
           </li>
         </ol>
       </LegalSection>
@@ -103,8 +104,8 @@ export default function WeeklyDrawPage() {
             the order of entrants, so the result can be checked afterwards.
           </li>
           <li>
-            <strong>Prize:</strong> {prize} per match ({half} each if level), paid into your PlayStake balance and
-            withdrawable. PlayStake pays out at most £{maxWeeklyCostPence() / 100} a week.
+            <strong>Prize:</strong> {prize} per match ({half} each if level), {prizeTermsClause()}. PlayStake pays out at
+            most £{maxWeeklyCostPence() / 100} a week.
           </li>
         </ul>
         <p>

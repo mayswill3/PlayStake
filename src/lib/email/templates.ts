@@ -18,6 +18,7 @@
 
 import { appUrl, renderHtml, renderText, type EmailLayoutInput } from './layout';
 import { BETA_MONEY_SENTENCE } from '@/lib/beta-copy';
+import { prizeWithdrawalNote } from '@/lib/payouts';
 
 export interface RenderedEmail {
   subject: string;
@@ -133,6 +134,8 @@ type Payloads = {
     playBy: string;
     /** Picked by an admin rather than by the weekly draw. */
     picked: boolean;
+    /** PAYOUTS_ENABLED when queued; absent reads as false (withdrawals not open). */
+    payoutsEnabled?: boolean;
   };
   'draw.carried-over': { name: string; reason: 'unpaired' | 'cancelled'; closesAt: string };
   'draw.match-result': {
@@ -144,6 +147,8 @@ type Payloads = {
     received: string;
     balance: string;
     betId: string;
+    /** PAYOUTS_ENABLED when queued; absent reads as false (withdrawals not open). */
+    payoutsEnabled?: boolean;
   };
   'draw.match-voided': {
     name: string;
@@ -815,6 +820,7 @@ const TEMPLATES: { [N in EmailTemplateName]: TemplateDefinition<Payloads[N]> } =
           ? `PlayStake has set up a ${p.game} match between you and ${p.opponent} for a ${p.prize} prize paid by PlayStake. You don't stake anything.`
           : `You've been drawn to play ${p.opponent} at ${p.game} for a ${p.prize} prize paid by PlayStake. You don't stake anything.`,
         `Play ${p.games} games. Whoever wins more of them takes the prize; if you finish level, it's split equally.`,
+        prizeWithdrawalNote(p.payoutsEnabled === true),
       ],
       steps: [
         `Agree a time with ${p.opponent} before the deadline.`,
@@ -871,6 +877,9 @@ const TEMPLATES: { [N in EmailTemplateName]: TemplateDefinition<Payloads[N]> } =
           : p.outcome === 'level'
             ? 'The prize was split equally, and your half is in your PlayStake balance.'
             : "You didn't stake anything, so your balance hasn't changed.",
+        ...(p.outcome === 'lost'
+          ? []
+          : [p.payoutsEnabled === true ? 'You can withdraw it whenever you like.' : 'Withdrawals open once payments are approved.']),
       ],
       facts: [
         { label: 'Game', value: p.game },
