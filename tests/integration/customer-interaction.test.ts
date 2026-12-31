@@ -10,6 +10,7 @@ import {
   disconnectTestPrisma,
   getTestPrisma,
   purgeComplianceRecords,
+  approveTestIdentity,
 } from "./helpers.js";
 import type { TxClient } from "../../src/lib/db/client.js";
 import {
@@ -40,6 +41,7 @@ async function makePlayer(role: "PLAYER" | "ADMIN" = "PLAYER") {
   const user = await createTestUser(tx, { role });
   createdUserIds.push(user.id);
   await prisma.user.update({ where: { id: user.id }, data: { kycStatus: "VERIFIED" } });
+  await approveTestIdentity(prisma, user.id);
   const sessionToken = (await createTestSession(tx, user.id)).sessionToken;
   return { id: user.id, auth: { sessionToken, headers: { "x-forwarded-for": `10.66.${++ip}.1` } } };
 }
@@ -254,12 +256,10 @@ describe("Six-monthly funds-protection reminder", () => {
 describe("Launch scope: 21+ and Great Britain", () => {
   async function verifiedWith(dateOfBirth: string, country = "GB", postalCode = "EC1A 1BB") {
     const player = await makePlayer();
-    await prisma.kycSubmission.create({
-      data: {
-        userId: player.id, status: "APPROVED", legalFirstName: "Test", legalLastName: "Player",
-        dateOfBirth: new Date(`${dateOfBirth}T00:00:00Z`), addressLine1: "1 High Street", city: "London",
-        postalCode, country, documentType: "PASSPORT", reviewedAt: new Date(),
-      },
+    await approveTestIdentity(prisma, player.id, {
+      dateOfBirth: new Date(`${dateOfBirth}T00:00:00Z`),
+      country,
+      postalCode,
     });
     return player;
   }

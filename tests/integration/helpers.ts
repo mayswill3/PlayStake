@@ -160,6 +160,33 @@ export interface TestUser {
   emailVerified: boolean;
 }
 
+/**
+ * Give a test customer the approved identity check a verified account must
+ * have. Defaults to an adult in Great Britain; replaces any earlier one.
+ */
+export async function approveTestIdentity(
+  prisma: PrismaClient,
+  userId: string,
+  overrides: { dateOfBirth?: Date; country?: string; postalCode?: string } = {},
+): Promise<void> {
+  await prisma.kycSubmission.deleteMany({ where: { userId } });
+  await prisma.kycSubmission.create({
+    data: {
+      userId,
+      status: "APPROVED",
+      legalFirstName: "Ada",
+      legalLastName: "Lovelace",
+      dateOfBirth: overrides.dateOfBirth ?? new Date("1990-12-10"),
+      addressLine1: "1 Test Street",
+      city: "London",
+      postalCode: overrides.postalCode ?? "SW1A 1AA",
+      country: overrides.country ?? "GB",
+      documentType: "PASSPORT",
+      reviewedAt: new Date(),
+    },
+  });
+}
+
 export async function createTestUser(
   tx: TxClient,
   overrides: {

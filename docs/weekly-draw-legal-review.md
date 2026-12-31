@@ -49,9 +49,10 @@ Entry runs PlayStake's standard gate, the same one that sits in front of every d
 
 These checks run again **when the draw runs** for every entrant, and **when a match starts** for both players. Anyone who fails isn't drawn, or the match doesn't start. If a check service is unavailable when the draw runs, the draw waits and retries rather than skipping the check.
 
-**Gaps the solicitor should know about:**
+**An approved ID record is always needed.** Staff can't mark an account verified unless an approved ID record shows the person is 21 or over and lives in Great Britain. If an account is ever marked verified without such a record, it is refused entry, stakes and deposits.
+
+**A gap the solicitor should know about:**
 - **GAMSTOP is not checked in production today.** The check only runs when a GAMSTOP API key is configured, and the production environment has none. The draw's terms say people on GAMSTOP can't enter, so before launch either GAMSTOP checking must be switched on, or the terms changed.
-- **Accounts verified by hand.** An account verified by staff without an approved ID record (no stored date of birth or address) passes points 2 and 3 without an age or address check. The code notes that no production accounts are in this state, but staff can create one.
 
 ## 5. How winners are chosen
 

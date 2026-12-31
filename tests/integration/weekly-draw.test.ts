@@ -29,6 +29,7 @@ import {
   callApi,
   purgeComplianceRecords,
   withLedgerMutationsAllowed,
+  approveTestIdentity,
 } from "./helpers.js";
 import { MATCH_RULES_VERSION, REFEREE_CODE_VERSION } from "../../src/lib/rules.js";
 import { getOrCreateDrawForWeek, runDraw, reconcileDrawMatches, verifyDrawShuffle } from "../../src/lib/draws/service.js";
@@ -182,6 +183,7 @@ async function makeUser(
     },
   });
   createdUserIds.push(user.id);
+  if (user.kycStatus === "VERIFIED") await approveTestIdentity(prisma, user.id);
   if (opts.kick ?? true) {
     await prisma.kickAccount.create({
       data: {
@@ -287,23 +289,18 @@ describe("Entering the weekly draw", () => {
 
   it("refuses a player under 21", async () => {
     const player = await makeUser();
-    await prisma.kycSubmission.create({
-      data: {
-        userId: player.id,
-        status: "APPROVED",
-        legalFirstName: "Young",
-        legalLastName: "Player",
-        dateOfBirth: new Date("2011-06-01"), // 19 in January 2031
-        addressLine1: "1 Test Street",
-        city: "London",
-        postalCode: "SW1A 1AA",
-        country: "GB",
-        documentType: "PASSPORT",
-        reviewedAt: new Date(),
-      },
-    });
+    // 19 in January 2031.
+    await approveTestIdentity(prisma, player.id, { dateOfBirth: new Date("2011-06-01") });
     const error = await errorOf(enter(player.id, 0));
     expect(error.code).toBe("OUTSIDE_LAUNCH_SCOPE");
+  });
+
+  it("refuses a player marked verified with no approved ID on file", async () => {
+    const player = await makeUser();
+    await prisma.kycSubmission.deleteMany({ where: { userId: player.id } });
+    const error = await errorOf(enter(player.id, 0));
+    expect(error.code).toBe("IDENTITY_RECORD_MISSING");
+    expect(await prisma.drawEntry.count({ where: { userId: player.id } })).toBe(0);
   });
 
   it("refuses a player without a connected Kick channel", async () => {

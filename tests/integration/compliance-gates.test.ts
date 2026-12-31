@@ -16,6 +16,7 @@ import {
   disconnectTestPrisma,
   getTestPrisma,
   purgeComplianceRecords,
+  approveTestIdentity,
 } from "./helpers.js";
 import type { TxClient } from "../../src/lib/db/client.js";
 import {
@@ -39,6 +40,7 @@ async function makePlayer(kycStatus: KycStatus = KycStatus.VERIFIED) {
   const user = await createTestUser(prisma as unknown as TxClient, {});
   createdUserIds.push(user.id);
   await prisma.user.update({ where: { id: user.id }, data: { kycStatus } });
+  if (kycStatus === KycStatus.VERIFIED) await approveTestIdentity(prisma, user.id);
   const session = await createTestSession(prisma as unknown as TxClient, user.id);
   ipCounter += 1;
   return {
@@ -85,6 +87,21 @@ describe("Eligibility gate", () => {
   it("refuses any stake until age and identity are verified", async () => {
     const player = await makePlayer(KycStatus.NOT_STARTED);
     await expect(assertCanWager(player.id)).rejects.toMatchObject({ code: "KYC_REQUIRED" });
+  });
+
+  it("refuses an account marked verified with no approved identity on file", async () => {
+    const player = await makePlayer();
+    await prisma.kycSubmission.deleteMany({ where: { userId: player.id } });
+    await expect(assertCanWager(player.id)).rejects.toMatchObject({ code: "IDENTITY_RECORD_MISSING" });
+    await expect(assertCanDeposit(player.id, 1000)).rejects.toMatchObject({ code: "IDENTITY_RECORD_MISSING" });
+
+    // A submission that was never approved doesn't count either.
+    await approveTestIdentity(prisma, player.id);
+    await prisma.kycSubmission.updateMany({ where: { userId: player.id }, data: { status: "REJECTED" } });
+    await expect(assertCanWager(player.id)).rejects.toMatchObject({ code: "IDENTITY_RECORD_MISSING" });
+
+    await approveTestIdentity(prisma, player.id);
+    await expect(assertCanWager(player.id)).resolves.toBeUndefined();
   });
 
   it("refuses a suspended account", async () => {
@@ -256,25 +273,6 @@ describe("Deposit limits", () => {
 });
 
 describe("GAMSTOP", () => {
-  async function playerWithIdentity() {
-    const player = await makePlayer();
-    await prisma.kycSubmission.create({
-      data: {
-        userId: player.id,
-        status: "APPROVED",
-        legalFirstName: "Ada",
-        legalLastName: "Lovelace",
-        dateOfBirth: new Date("1990-12-10"),
-        addressLine1: "1 Test Street",
-        city: "London",
-        postalCode: "SW1A 1AA",
-        country: "GB",
-        documentType: "PASSPORT",
-      },
-    });
-    return player;
-  }
-
   function gamstopAnswers(exclusion: "Y" | "N" | "P") {
     vi.stubEnv("GAMSTOP_API_KEY", "test-key");
     const fetchMock = vi.fn(async () => new Response(null, { status: 200, headers: { "X-Exclusion": exclusion } }));
@@ -283,7 +281,7 @@ describe("GAMSTOP", () => {
   }
 
   it("refuses gambling to someone registered with GAMSTOP", async () => {
-    const player = await playerWithIdentity();
+    const player = await makePlayer();
     const fetchMock = gamstopAnswers("Y");
 
     await expect(assertCanWager(player.id)).rejects.toMatchObject({ code: "GAMSTOP_EXCLUDED" });
@@ -294,7 +292,7 @@ describe("GAMSTOP", () => {
   });
 
   it("allows someone not registered, and reuses the result for a day", async () => {
-    const player = await playerWithIdentity();
+    const player = await makePlayer();
     const fetchMock = gamstopAnswers("N");
 
     await expect(assertCanWager(player.id)).resolves.toBeUndefined();
@@ -303,7 +301,7 @@ describe("GAMSTOP", () => {
   });
 
   it("fails closed when GAMSTOP can't be reached", async () => {
-    const player = await playerWithIdentity();
+    const player = await makePlayer();
     vi.stubEnv("GAMSTOP_API_KEY", "test-key");
     vi.stubGlobal("fetch", vi.fn(async () => {
       throw new Error("network down");
@@ -313,7 +311,7 @@ describe("GAMSTOP", () => {
   });
 
   it("refuses gambling when GAMSTOP is required but not configured", async () => {
-    const player = await playerWithIdentity();
+    const player = await makePlayer();
     vi.stubEnv("GAMSTOP_API_KEY", "");
     vi.stubEnv("GAMSTOP_REQUIRED", "true");
 

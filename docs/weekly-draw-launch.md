@@ -116,7 +116,7 @@ UPDATE kyc_submissions SET date_of_birth = (CURRENT_DATE - INTERVAL '19 years'):
 
 Connect Player C's Kick, then try to enter. **Expect:** "PlayStake is only for people aged 21 or over. You can still withdraw your balance." (403 `OUTSIDE_LAUNCH_SCOPE`), and no entry recorded. Restore the date afterwards.
 
-> Accounts marked verified by hand at `/admin/users` **without** an approved ID submission skip the 21+ and GB checks: this is existing behaviour in `assertEligibleToGamble`. Use real ID submissions for this test.
+> An account marked verified without an approved ID submission is refused with `IDENTITY_RECORD_MISSING`. Staff can't create one at `/admin/users`, so use real ID submissions for this test.
 
 ### 5.4 Enter
 

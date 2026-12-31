@@ -23,6 +23,8 @@ import {
   createTestSession,
   callApi,
   withLedgerMutationsAllowed,
+  approveTestIdentity,
+  purgeComplianceRecords,
 } from "./helpers.js";
 import { createChallenge, respondToInvite } from "../../src/lib/lobby/service.js";
 import {
@@ -128,6 +130,7 @@ afterEach(async () => {
   }
   await prisma.refereeAssignment.deleteMany({ where: { betId: { in: betIds } } });
   await prisma.bet.deleteMany({ where: { id: { in: betIds } } });
+  await purgeComplianceRecords(prisma, createdUserIds);
   await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
   createdUserIds.length = 0;
 });
@@ -155,6 +158,7 @@ async function makeUser(displayName: string): Promise<{ id: string }> {
     },
   });
   createdUserIds.push(user.id);
+  await approveTestIdentity(prisma, user.id);
   return { id: user.id };
 }
 
