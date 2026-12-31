@@ -10,13 +10,13 @@ import { BETA_FAVOURITE_GAMES } from '@/lib/games/catalogue';
 import type { FaqItem } from '@/lib/faq';
 import { trackEvent } from '@/lib/analytics';
 import { currentUtm } from '@/lib/beta/links';
-import { BETA_NOTICE_SHORT } from '@/lib/beta-copy';
+import { BETA_NOTICE_SHORT, DRAW_EXCEPTION_BETA } from '@/lib/beta-copy';
 
 const BEFORE_YOU_JOIN: FaqItem[] = [
   {
     id: 'beta-available',
     q: 'What is available in the beta?',
-    a: "Live stream challenges on Kick in EA SPORTS FC 27 and Tekken 8, decided by independent referees. Matches run with test money, so you can try it all without risk. The free weekly prize draw is the exception: its prizes are real money, paid by PlayStake.",
+    a: `Live stream challenges on Kick in EA SPORTS FC 27 and Tekken 8, decided by independent referees. Matches run with test money, so you can try it all without risk.${DRAW_EXCEPTION_BETA}`,
   },
   {
     id: 'beta-games',

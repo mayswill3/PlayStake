@@ -10,7 +10,7 @@
 // shared system account ends where it started.
 // =============================================================================
 
-import { describe, it, expect, afterEach, afterAll, beforeAll } from "vitest";
+import { describe, it, expect, afterEach, afterAll, beforeAll, vi } from "vitest";
 import * as crypto from "crypto";
 import { Decimal } from "@prisma/client/runtime/client";
 import {
@@ -40,6 +40,10 @@ import { claimAssignment, listRefereeAssignments, sweepRefereeAssignment } from 
 import { voidNoShowMatch } from "../../src/lib/lobby/match-lifecycle.js";
 import { withTransaction } from "../../src/lib/db/client.js";
 import { AppError } from "../../src/lib/errors/index.js";
+
+// The draw ships switched off; these tests cover it switched on. The off state
+// is covered in weekly-draw-off.test.ts.
+vi.mock("../../src/lib/draws/enabled", () => ({ WEEKLY_DRAW_ENABLED: true }));
 
 const prisma = getTestPrisma();
 

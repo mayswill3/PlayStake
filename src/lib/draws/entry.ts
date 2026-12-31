@@ -28,6 +28,7 @@ import { prisma, withTransaction } from "@/lib/db/client";
 import { AppError, ConflictError } from "@/lib/errors";
 import { emailDrawEntered } from "@/lib/email/events";
 import { assertDrawEligible } from "./eligibility";
+import { assertWeeklyDrawEnabled } from "./guard";
 import { getCurrentDraw, isDrawOpenForEntries } from "./service";
 
 export class DrawClosedError extends AppError {
@@ -108,6 +109,7 @@ export interface EnterDrawInput {
 }
 
 export async function enterDraw(input: EnterDrawInput): Promise<DrawEntry> {
+  assertWeeklyDrawEnabled();
   const now = input.now ?? new Date();
   const draw = await getCurrentDraw(now);
 

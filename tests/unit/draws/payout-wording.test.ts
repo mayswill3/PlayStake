@@ -39,6 +39,8 @@ describe("prize payout wording", () => {
   afterEach(() => {
     vi.resetModules();
     vi.doUnmock("../../../src/lib/payouts");
+    vi.doUnmock("../../../src/lib/draws/enabled");
+    vi.resetModules();
   });
 
   it("defaults to payouts off until the payment provider approves PlayStake", () => {
@@ -82,6 +84,8 @@ describe("prize payout wording", () => {
   });
 
   it("the beta notice follows the flag", async () => {
+    vi.resetModules();
+    vi.doMock("../../../src/lib/draws/enabled", () => ({ WEEKLY_DRAW_ENABLED: true }));
     const off = await import("../../../src/lib/beta-copy");
     expect(off.BETA_MONEY_SENTENCE).toMatch(NOT_YET);
 

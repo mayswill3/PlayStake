@@ -24,6 +24,7 @@ import { STREAM_GAME_CATALOGUE, isStreamGameType, type StreamGameType } from "@/
 import { emailDrawMatchCreatedToStaff, emailDrawMatchDrawn } from "@/lib/email/events";
 import { DRAW_CONFIG } from "./config";
 import { assertDrawEligible } from "./eligibility";
+import { assertWeeklyDrawEnabled } from "./guard";
 import { addLondonDays, nextDrawWeekStart } from "./london-time";
 import { getCurrentDraw, getOrCreateDrawForWeek, runDraw, verifyDrawShuffle } from "./service";
 
@@ -101,6 +102,8 @@ function matchJson(match: MatchRow) {
 }
 
 export async function getDrawAdminDashboard(actorId: string, now: Date = new Date()) {
+  // Loading it creates this week's draw, so not while the draw is off.
+  assertWeeklyDrawEnabled();
   const current = await getCurrentDraw(now);
   const next = await getOrCreateDrawForWeek(nextDrawWeekStart(current.weekStart));
 
@@ -201,6 +204,7 @@ export async function getDrawAdminDashboard(actorId: string, now: Date = new Dat
 
 /** Run a draw now, before its closing time if need be. */
 export async function runDrawAsAdmin(drawId: string, actor: AdminActor) {
+  assertWeeklyDrawEnabled();
   const result = await runDraw(drawId, { runBy: "admin", actorId: actor.actorId, request: actor.request });
   if (result.outcome === "deferred") {
     throw new AppError(
@@ -227,6 +231,7 @@ export interface AdminPrizeMatchInput {
  * pass the same eligibility check as a draw entrant.
  */
 export async function createAdminPrizeMatch(input: AdminPrizeMatchInput, actor: AdminActor, now: Date = new Date()) {
+  assertWeeklyDrawEnabled();
   if (input.playerAId === input.playerBId) {
     throw new ValidationError("Pick two different players");
   }

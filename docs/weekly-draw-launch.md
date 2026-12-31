@@ -4,6 +4,20 @@ Branch: `feature/weekly-prize-draw`. Last checked against the code on 17 Decembe
 
 > **Merging to `main` deploys to production.** The Railway services `PlayStake`, `worker` and `recorder` all build from `mayswill3/PlayStake` on `main`. Don't merge until the staging test below has passed and the legal review (`docs/weekly-draw-legal-review.md`) is back.
 
+
+## 0. The on/off switch
+
+The draw ships **switched off**: `WEEKLY_DRAW_ENABLED = false` in `src/lib/draws/enabled.ts`. While it's off, players can't see or enter it, no draws are created or run, no prize matches can be made, and the site doesn't mention prizes.
+
+To switch it on, after the staging test, the legal review and the GAMSTOP decision:
+
+1. Set `WEEKLY_DRAW_ENABLED` to `true`.
+2. Remove the "Draft: not yet reviewed" box from `src/app/weekly-draw/page.tsx`, and make any changes to the terms the solicitor asked for.
+3. Delete `tests/unit/draws/draw-off-wording.test.ts` and `tests/integration/weekly-draw-off.test.ts`, which check the off state.
+4. Merge and deploy. Entries open straight away for the current week.
+
+On staging, do steps 1 and 3 on the staging branch only. To stop the draw in an emergency, set the switch back to `false` and deploy: matches already being played still finish and pay out.
+
 ## 1. What ships
 
 - A free weekly draw at `/weekly-draw`, a homepage card, prize-match cards on the dashboard and Challenges page.

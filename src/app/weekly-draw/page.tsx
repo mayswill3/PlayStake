@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { LegalCallout, LegalPage, LegalSection } from '@/components/legal/LegalPage';
 import { DrawPanel } from '@/components/draws/DrawPanel';
 import { DRAW_CONFIG, maxWeeklyCostPence } from '@/lib/draws/config';
+import { WEEKLY_DRAW_ENABLED } from '@/lib/draws/enabled';
 import { createPublicMetadata } from '@/lib/seo';
 import { prizeArrivalSentence, prizeTermsClause } from '@/lib/payouts';
 
@@ -10,7 +12,7 @@ const prize = `£${DRAW_CONFIG.prizeAmountPence / 100}`;
 const half = `£${DRAW_CONFIG.prizeAmountPence / 200}`;
 const games = DRAW_CONFIG.gamesPerMatch;
 
-export const metadata: Metadata = createPublicMetadata({
+export const metadata: Metadata = !WEEKLY_DRAW_ENABLED ? {} : createPublicMetadata({
   title: 'Free Weekly Prize Draw',
   description: `Enter free each week. We draw pairs of players to play ${games} games of EA SPORTS FC 27 or Tekken 8, live on Kick with a referee, for a ${prize} prize paid by PlayStake.`,
   path: '/weekly-draw',
@@ -24,6 +26,7 @@ const toc = [
 ];
 
 export default function WeeklyDrawPage() {
+  if (!WEEKLY_DRAW_ENABLED) notFound();
   return (
     <LegalPage
       eyebrow="Weekly draw"

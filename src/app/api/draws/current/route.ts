@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionToken } from "@/lib/auth/helpers";
 import { validateSession } from "@/lib/auth/session";
 import { errorResponse } from "@/lib/errors";
+import { assertWeeklyDrawEnabled } from "@/lib/draws/guard";
 import { getDrawPageData } from "@/lib/draws/views";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: NextRequest) {
   try {
+    assertWeeklyDrawEnabled();
     const token = getSessionToken(request);
     const session = token ? await validateSession(token) : null;
     const data = await getDrawPageData(session?.userId ?? null);

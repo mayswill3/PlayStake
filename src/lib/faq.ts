@@ -7,6 +7,8 @@
 // update the answer here in the same change.
 // =============================================================================
 
+import { DRAW_EXCEPTION_FAQ } from "./beta-copy";
+
 export interface FaqLink {
   href: string;
   label: string;
@@ -53,7 +55,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       {
         id: 'launch',
         q: 'When will real-money play launch?',
-        a: "When our Gambling Commission licence is granted. Beta users will hear first. Until then you can try matchmaking and play with test payments only; no real money is taken. The free weekly prize draw never takes any money either, but its prizes are real money, paid by PlayStake.",
+        a: `When our Gambling Commission licence is granted. Beta users will hear first. Until then you can try matchmaking and play with test payments only; no real money is taken.${DRAW_EXCEPTION_FAQ}`,
       },
     ],
   },

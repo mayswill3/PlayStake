@@ -30,6 +30,7 @@ import { LiveNowRail } from '@/components/kick/LiveNowRail';
 import { LiveMatchesCarousel } from '@/components/matches/LiveMatchesCarousel';
 import { GoLiveBanner } from '@/components/kick/GoLiveBanner';
 import { DrawMatchesNotice } from '@/components/draws/DrawMatchesNotice';
+import { WEEKLY_DRAW_ENABLED } from '@/lib/draws/enabled';
 import { useAuthLayout } from '@/hooks/useAuthLayout';
 import { ResolvesIn } from '@/components/bets/ResolvesIn';
 import { formatCents, formatPercent, formatDate } from '@/lib/utils/format';
@@ -241,7 +242,7 @@ export default function DashboardPage() {
         )}
 
         {/* Drawn (or admin-picked) prize matches waiting to be played. */}
-        <DrawMatchesNotice />
+        {WEEKLY_DRAW_ENABLED && <DrawMatchesNotice />}
 
         {/* Prominent Go Live entry point — the sidebar card is easy to miss. */}
         <GoLiveBanner />

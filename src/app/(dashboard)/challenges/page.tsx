@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ChallengeItem } from '@/components/lobby/ChallengeItem';
 import { useChallenges } from '@/components/lobby/ChallengesProvider';
 import { DrawMatchesNotice } from '@/components/draws/DrawMatchesNotice';
+import { WEEKLY_DRAW_ENABLED } from '@/lib/draws/enabled';
 import { formatCents } from '@/lib/utils/format';
 
 /**
@@ -44,7 +45,7 @@ export default function ChallengesPage() {
           Challenges
         </h1>
 
-        <DrawMatchesNotice />
+        {WEEKLY_DRAW_ENABLED && <DrawMatchesNotice />}
 
         <Card>
           <CardTitle>Incoming challenges</CardTitle>

@@ -44,6 +44,7 @@ import {
 } from "@/lib/email/events";
 import { DRAW_CONFIG } from "./config";
 import { checkDrawEligibility, type DrawEligibility } from "./eligibility";
+import { WEEKLY_DRAW_ENABLED } from "./enabled";
 import {
   addLondonDays,
   drawClosesAtFor,
@@ -388,9 +389,12 @@ export interface DrawScanResult {
 
 /**
  * Every minute: make sure this week's and next week's draws exist, run any
- * draw whose entries have closed, then bring draw matches up to date.
+ * draw whose entries have closed, then bring draw matches up to date. While
+ * the draw is switched off (enabled.ts) only that last part happens.
  */
 export async function runDueDraws(now: Date = new Date()): Promise<DrawScanResult> {
+  if (!WEEKLY_DRAW_ENABLED) return { runs: [], matchesUpdated: await reconcileDrawMatches(now) };
+
   const current = await getCurrentDraw(now);
   await getOrCreateDrawForWeek(nextDrawWeekStart(current.weekStart));
 

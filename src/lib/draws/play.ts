@@ -38,6 +38,7 @@ import {
   NotFoundError,
 } from "@/lib/errors";
 import { fundEscrowFromPlatform } from "@/lib/ledger/escrow";
+import { assertWeeklyDrawEnabled } from "./guard";
 import { assertMatchRulesAccepted } from "@/lib/compliance/rules-acceptance";
 import { createRefereeAssignmentForBet } from "@/lib/referees/service";
 import { getStreamGameId } from "@/lib/lobby/games";
@@ -115,6 +116,7 @@ export interface DrawMatchActionInput {
 }
 
 export async function requestDrawMatchStart(input: DrawMatchActionInput): Promise<DrawMatch> {
+  assertWeeklyDrawEnabled();
   const now = input.now ?? new Date();
   const match = await loadMatchForPlayer(input.userId, input.drawMatchId);
   const requestLive =
@@ -163,6 +165,7 @@ export type RespondToStartResult =
 export async function respondToDrawMatchStart(
   input: RespondToStartInput,
 ): Promise<RespondToStartResult> {
+  assertWeeklyDrawEnabled();
   const now = input.now ?? new Date();
   const match = await loadMatchForPlayer(input.userId, input.drawMatchId);
 
