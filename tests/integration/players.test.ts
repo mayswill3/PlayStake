@@ -11,6 +11,7 @@ import {
   disconnectTestPrisma,
   getTestPrisma,
   purgeComplianceRecords,
+  approveTestIdentity,
 } from "./helpers.js";
 import type { TxClient } from "../../src/lib/db/client.js";
 import { MATCH_RULES_VERSION } from "../../src/lib/rules.js";
@@ -64,6 +65,7 @@ async function makeUser(name: string, data: Record<string, unknown> = {}) {
     },
   });
   createdUserIds.push(user.id);
+  await approveTestIdentity(prisma, user.id);
   const { sessionToken } = await createTestSession(prisma as unknown as TxClient, user.id);
   return { ...user, username: user.username!, token: sessionToken };
 }

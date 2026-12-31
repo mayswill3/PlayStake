@@ -11,6 +11,8 @@ import {
   SimpleWayToPlay,
 } from '@/components/home/HomeSections';
 import { JoinBeta } from '@/components/home/JoinBeta';
+import { DrawHomeCard } from '@/components/draws/DrawHomeCard';
+import { WEEKLY_DRAW_ENABLED } from '@/lib/draws/enabled';
 import {
   createPublicMetadata,
   DEFAULT_SEO_DESCRIPTION,
@@ -64,6 +66,7 @@ export default function HomePage() {
       <DemoVideoProvider>
         <main id="main-content">
           <HomeHero />
+          {WEEKLY_DRAW_ENABLED && <DrawHomeCard />}
           <FindYourGame />
           <SimpleWayToPlay />
           <RefereeReview />

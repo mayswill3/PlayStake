@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { PlayButton, WatchButton } from './DemoVideo';
+import { BETA_NOTICE_SHORT } from '@/lib/beta-copy';
 
 const panel =
   'rounded-[var(--ps-radius-lg)] border border-[var(--ps-border-light)] bg-ps-paper-elevated dark:border-[var(--ps-border-dark)] dark:bg-ps-ink-2';
@@ -246,7 +247,7 @@ export function CostsAndControl() {
             </p>
           </div>
         </div>
-        <p className={`mt-4 text-xs ${muted}`}>Test beta only. No real-money wagering.</p>
+        <p className={`mt-4 text-xs ${muted}`}>{BETA_NOTICE_SHORT}</p>
       </div>
     </section>
   );

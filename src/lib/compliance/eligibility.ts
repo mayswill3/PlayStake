@@ -8,7 +8,8 @@
 //   2. age / identity   — KYC must be VERIFIED (age verified before any
 //                          deposit, free-to-play access or gambling), and the
 //                          approved identity must show 21+ and an address in
-//                          England, Scotland or Wales (launch scope, Policy 00)
+//                          England, Scotland or Wales (launch scope, Policy 00);
+//                          no approved identity on file is a refusal
 //   3. GAMSTOP          — anyone on the national self-exclusion register is
 //                          refused; a stale result is re-checked first
 //   4. breaks           — cool-off, self-exclusion, and a lapsed
@@ -61,10 +62,22 @@ export class OutsideLaunchScopeError extends AppError {
   }
 }
 
+export class IdentityRecordMissingError extends AppError {
+  constructor() {
+    super(
+      "We don't have an approved identity check on file for your account, so we can't confirm your age and address. Contact support and we'll put it right. You can still withdraw your balance.",
+      403,
+      "IDENTITY_RECORD_MISSING",
+    );
+    this.name = "IdentityRecordMissingError";
+  }
+}
+
 /**
  * The approved identity must show 21+ and a Great Britain address. Customers
  * verified before these rules (18-20, or living elsewhere) are stopped here.
- * Accounts verified without a stored submission (none in production) pass.
+ * An account marked verified with no approved submission is refused too: with
+ * no date of birth or address on file, neither rule can be shown to be met.
  */
 async function assertWithinLaunchScope(userId: string, now: Date): Promise<void> {
   const approved = await prisma.kycSubmission.findFirst({
@@ -72,7 +85,7 @@ async function assertWithinLaunchScope(userId: string, now: Date): Promise<void>
     orderBy: { reviewedAt: "desc" },
     select: { dateOfBirth: true, country: true, postalCode: true },
   });
-  if (!approved) return;
+  if (!approved) throw new IdentityRecordMissingError();
   if (ageInYears(approved.dateOfBirth, now) < MINIMUM_AGE_YEARS) {
     throw new OutsideLaunchScopeError(`PlayStake is only for people aged ${MINIMUM_AGE_YEARS} or over.`);
   }

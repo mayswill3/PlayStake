@@ -30,6 +30,7 @@ import { createSessionCleanupWorker } from "./session-cleanup.worker";
 import { createRecordingRetentionWorker } from "./recording-retention.worker";
 import { createVoiceRoomsWorker } from "./voice-rooms.worker";
 import { createOnboardingRemindersWorker } from "./onboarding-reminders.worker";
+import { createWeeklyDrawWorker } from "./weekly-draw.worker";
 
 // ---------------------------------------------------------------------------
 // Logging
@@ -70,6 +71,7 @@ async function start(): Promise<void> {
   workers.push(createRecordingRetentionWorker());
   workers.push(createVoiceRoomsWorker());
   workers.push(createOnboardingRemindersWorker());
+  workers.push(createWeeklyDrawWorker());
 
   log("info", "workers_created", { count: workers.length });
 

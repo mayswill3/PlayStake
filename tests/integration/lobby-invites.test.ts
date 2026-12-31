@@ -19,6 +19,7 @@ import {
   callApi,
   purgeComplianceRecords,
   withLedgerMutationsAllowed,
+  approveTestIdentity,
 } from "./helpers.js";
 import {
   createChallenge,
@@ -133,6 +134,7 @@ async function makeUser(displayName: string): Promise<{ id: string }> {
     },
   });
   createdUserIds.push(user.id);
+  await approveTestIdentity(prisma, user.id);
   return { id: user.id };
 }
 

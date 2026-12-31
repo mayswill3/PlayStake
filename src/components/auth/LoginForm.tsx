@@ -6,13 +6,14 @@ import Link from 'next/link';
 import { Input } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Button } from '@/components/ui/Button';
+import { safeReturnPath } from '@/lib/utils/return-path';
 
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const registered = searchParams.get('registered');
-  const redirectTo =
-    searchParams.get('redirect') || searchParams.get('next') || '/dashboard';
+  const requested = searchParams.get('redirect') || searchParams.get('next');
+  const redirectTo = safeReturnPath(requested);
   const googleError = searchParams.get('error');
 
   const [email, setEmail] = useState('');
@@ -159,7 +160,7 @@ export function LoginForm() {
           Forgot password?
         </Link>
         <Link
-          href="/register"
+          href={requested ? `/register?next=${encodeURIComponent(redirectTo)}` : '/register'}
           className="font-semibold text-brand-700 transition-colors hover:text-brand-600 dark:text-brand-400 dark:hover:text-brand-300"
         >
           Create account

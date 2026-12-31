@@ -777,3 +777,40 @@ export const startPlayBreakSchema = z.object({
 export const sessionReminderSchema = z.object({
   minutes: z.union([z.literal(15), z.literal(30), z.literal(60), z.literal(120), z.null()]),
 });
+
+// ---------------------------------------------------------------------------
+// Weekly prize draw
+// ---------------------------------------------------------------------------
+
+export const drawEntrySchema = z.object({
+  gameChoice: z.enum(["EA_SPORTS_FC_27", "TEKKEN_8", "EITHER"], {
+    message: "Choose EA SPORTS FC 27, Tekken 8 or Either",
+  }),
+});
+
+export const drawMatchStartSchema = z.object({
+  acceptMatchRules: z.boolean().optional(),
+});
+
+export const drawMatchRespondSchema = z.object({
+  response: z.enum(["ACCEPT", "DECLINE"]),
+  acceptMatchRules: z.boolean().optional(),
+});
+
+export const adminRunDrawSchema = z.object({
+  /** The admin typed RUN to confirm. */
+  confirm: z.literal("RUN", { message: "Type RUN to confirm" }),
+});
+
+export const adminPrizeMatchSchema = z.object({
+  playerAId: z.string().uuid({ message: "Pick the first player" }),
+  playerBId: z.string().uuid({ message: "Pick the second player" }),
+  gameType: z.enum(STREAM_GAME_TYPES),
+  prizePence: z.number().int(),
+  gamesPerMatch: z.number().int(),
+});
+
+export const adminDrawMatchUpdateSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("extend"), days: z.number().int().min(1).max(14) }),
+  z.object({ action: z.literal("cancel") }),
+]);

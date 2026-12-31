@@ -200,7 +200,9 @@ export default function WalletPage() {
         <SkeletonCard />
         <Card padding="none">
           <div className="p-6">
-            {Array.from({ length: 5 }, (_, i) => <SkeletonTableRow key={i} cols={3} />)}
+            <table className="w-full" aria-hidden="true">
+              <tbody>{Array.from({ length: 5 }, (_, i) => <SkeletonTableRow key={i} cols={3} />)}</tbody>
+            </table>
           </div>
         </Card>
       </div>

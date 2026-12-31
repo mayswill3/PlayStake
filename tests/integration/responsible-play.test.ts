@@ -14,6 +14,7 @@ import {
   disconnectTestPrisma,
   getTestPrisma,
   purgeComplianceRecords,
+  approveTestIdentity,
 } from "./helpers.js";
 import type { TxClient } from "../../src/lib/db/client.js";
 import {
@@ -44,6 +45,7 @@ async function makePlayer() {
     where: { id: user.id },
     data: { kycStatus: "VERIFIED" },
   });
+  await approveTestIdentity(prisma, user.id);
   const session = await createTestSession(prisma as unknown as TxClient, user.id);
   return {
     user,

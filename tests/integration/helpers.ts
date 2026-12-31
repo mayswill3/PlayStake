@@ -160,6 +160,33 @@ export interface TestUser {
   emailVerified: boolean;
 }
 
+/**
+ * Give a test customer the approved identity check a verified account must
+ * have. Defaults to an adult in Great Britain; replaces any earlier one.
+ */
+export async function approveTestIdentity(
+  prisma: PrismaClient,
+  userId: string,
+  overrides: { dateOfBirth?: Date; country?: string; postalCode?: string } = {},
+): Promise<void> {
+  await prisma.kycSubmission.deleteMany({ where: { userId } });
+  await prisma.kycSubmission.create({
+    data: {
+      userId,
+      status: "APPROVED",
+      legalFirstName: "Ada",
+      legalLastName: "Lovelace",
+      dateOfBirth: overrides.dateOfBirth ?? new Date("1990-12-10"),
+      addressLine1: "1 Test Street",
+      city: "London",
+      postalCode: overrides.postalCode ?? "SW1A 1AA",
+      country: overrides.country ?? "GB",
+      documentType: "PASSPORT",
+      reviewedAt: new Date(),
+    },
+  });
+}
+
 export async function createTestUser(
   tx: TxClient,
   overrides: {
@@ -605,6 +632,46 @@ async function resolveRouteHandler(
   if (path === "/api/health") {
     const mod = await import("../../src/app/api/health/route.js");
     return { handler: mod.GET };
+  }
+
+  // Weekly prize draw
+  if (path === "/api/draws/current") {
+    const mod = await import("../../src/app/api/draws/current/route.js");
+    return { handler: mod.GET };
+  }
+  if (path === "/api/draws/current/enter") {
+    const mod = await import("../../src/app/api/draws/current/enter/route.js");
+    return { handler: mod.POST };
+  }
+  const drawMatchActionMatch = path.match(/^\/api\/draws\/matches\/([^/?]+)\/(start|respond)$/);
+  if (drawMatchActionMatch) {
+    const mod =
+      drawMatchActionMatch[2] === "start"
+        ? await import("../../src/app/api/draws/matches/[id]/start/route.js")
+        : await import("../../src/app/api/draws/matches/[id]/respond/route.js");
+    return { handler: mod.POST, params: { id: decodeURIComponent(drawMatchActionMatch[1]) } };
+  }
+  if (path === "/api/admin/draws") {
+    const mod = await import("../../src/app/api/admin/draws/route.js");
+    return { handler: mod.GET };
+  }
+  if (path === "/api/admin/draws/matches") {
+    const mod = await import("../../src/app/api/admin/draws/matches/route.js");
+    return { handler: mod.POST };
+  }
+  if (path === "/api/admin/draws/referee-profile") {
+    const mod = await import("../../src/app/api/admin/draws/referee-profile/route.js");
+    return { handler: mod.POST };
+  }
+  const adminDrawRunMatch = path.match(/^\/api\/admin\/draws\/([^/?]+)\/run$/);
+  if (adminDrawRunMatch) {
+    const mod = await import("../../src/app/api/admin/draws/[id]/run/route.js");
+    return { handler: mod.POST, params: { id: decodeURIComponent(adminDrawRunMatch[1]) } };
+  }
+  const adminDrawMatchMatch = path.match(/^\/api\/admin\/draws\/matches\/([^/?]+)$/);
+  if (adminDrawMatchMatch) {
+    const mod = await import("../../src/app/api/admin/draws/matches/[id]/route.js");
+    return { handler: mod.PATCH, params: { id: decodeURIComponent(adminDrawMatchMatch[1]) } };
   }
 
   const adminRefereeMatch = path.match(/^\/api\/admin\/referees\/([^/?]+)$/);

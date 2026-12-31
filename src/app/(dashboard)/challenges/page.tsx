@@ -9,6 +9,8 @@ import { FadeIn } from '@/components/ui/FadeIn';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ChallengeItem } from '@/components/lobby/ChallengeItem';
 import { useChallenges } from '@/components/lobby/ChallengesProvider';
+import { DrawMatchesNotice } from '@/components/draws/DrawMatchesNotice';
+import { WEEKLY_DRAW_ENABLED } from '@/lib/draws/enabled';
 import { formatCents } from '@/lib/utils/format';
 
 /**
@@ -42,6 +44,8 @@ export default function ChallengesPage() {
         <h1 className="text-2xl font-display font-bold text-ps-text dark:text-ps-text-on-dark">
           Challenges
         </h1>
+
+        {WEEKLY_DRAW_ENABLED && <DrawMatchesNotice />}
 
         <Card>
           <CardTitle>Incoming challenges</CardTitle>

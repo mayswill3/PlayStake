@@ -114,6 +114,11 @@ export interface OnboardingRemindersPayload {
   triggeredAt: string;
 }
 
+/** Creates weekly draws, runs any that have closed, updates draw matches. */
+export interface WeeklyDrawPayload {
+  triggeredAt: string;
+}
+
 // ---------------------------------------------------------------------------
 // Queue name constants
 // ---------------------------------------------------------------------------
@@ -137,6 +142,7 @@ export const QUEUE_NAMES = {
   RECORDING_RETENTION: "recording-retention",
   VOICE_ROOMS: "voice-rooms",
   ONBOARDING_REMINDERS: "onboarding-reminders",
+  WEEKLY_DRAW: "weekly-draw",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];

@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import { PlayButton, WatchButton } from './DemoVideo';
+import { BETA_NOTICE_SHORT } from '@/lib/beta-copy';
 
 const HERO_ALT = 'Two players in headsets, each holding a controller, facing off in a head-to-head match';
 
@@ -75,7 +76,7 @@ export function HomeHero() {
             <WatchButton video="full">Watch the demo</WatchButton>
           </div>
           <p className="mt-5 text-sm text-ps-muted dark:text-ps-muted-on-dark">
-            Test beta only. No real-money wagering. 21+.
+            {BETA_NOTICE_SHORT} 21+.
           </p>
         </div>
       </div>

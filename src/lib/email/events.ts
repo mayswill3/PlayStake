@@ -8,13 +8,23 @@
 // =============================================================================
 
 import { Decimal } from "@prisma/client/runtime/client";
-import { LedgerAccountType } from "../../../generated/prisma/client";
+import {
+  AccountStatus,
+  BetFundingSource,
+  DrawGameChoice,
+  LedgerAccountType,
+  UserRole,
+} from "../../../generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import type { TxClient } from "@/lib/db/client";
 import { dollarsToCents } from "@/lib/utils/money";
 import { formatCents } from "@/lib/utils/format";
 import { STAFF_INBOX, queueEmail, queueEmailSafely } from "./outbox";
 import { appUrl } from "./layout";
+import { STREAM_GAME_CATALOGUE, isStreamGameType } from "@/lib/games/catalogue";
+import { formatLondonDateTime, formatLondonDay } from "@/lib/draws/london-time";
+import { DRAW_CONFIG } from "@/lib/draws/config";
+import { PAYOUTS_ENABLED } from "@/lib/payouts";
 
 type Money = Decimal | string | number;
 
@@ -173,6 +183,7 @@ export async function emailWithdrawalFailed(input: {
 
 /** Both players get a result email after a bet settles. */
 export async function emailBetSettled(betId: string): Promise<void> {
+  if (await isPrizeMatch(betId)) return emailDrawMatchResult(betId);
   const bet = await prisma.bet.findUnique({
     where: { id: betId },
     select: {
@@ -226,6 +237,7 @@ export async function emailBetSettled(betId: string): Promise<void> {
 
 /** Both players get told when a match is voided and their stake refunded. */
 export async function emailBetVoided(betId: string, reason: string): Promise<void> {
+  if (await isPrizeMatch(betId)) return emailDrawMatchVoided(betId, reason);
   const bet = await prisma.bet.findUnique({
     where: { id: betId },
     select: {
@@ -635,3 +647,398 @@ export async function emailRegistrationAlert(user: {
 }
 
 export { queueEmail };
+
+// ---------------------------------------------------------------------------
+// Weekly prize draw
+// ---------------------------------------------------------------------------
+
+const GAME_CHOICE_LABEL: Record<DrawGameChoice, string> = {
+  EA_SPORTS_FC_27: STREAM_GAME_CATALOGUE["ea-sports-fc-27"].name,
+  TEKKEN_8: STREAM_GAME_CATALOGUE["tekken-8"].name,
+  EITHER: `${STREAM_GAME_CATALOGUE["ea-sports-fc-27"].name} or ${STREAM_GAME_CATALOGUE["tekken-8"].name}`,
+};
+
+function gameName(gameType: string): string {
+  return isStreamGameType(gameType) ? STREAM_GAME_CATALOGUE[gameType].name : gameType;
+}
+
+/** Prize matches (weekly draw or admin-made): PlayStake funded, nobody staked. */
+async function isPrizeMatch(betId: string): Promise<boolean> {
+  const bet = await prisma.bet.findUnique({ where: { id: betId }, select: { fundingSource: true } });
+  return bet?.fundingSource === BetFundingSource.PLATFORM;
+}
+
+/** Confirms a free entry to the weekly draw. */
+export async function emailDrawEntered(entryId: string): Promise<void> {
+  const entry = await prisma.drawEntry.findUnique({
+    where: { id: entryId },
+    select: {
+      userId: true,
+      gameChoice: true,
+      user: { select: { displayName: true } },
+      draw: { select: { closesAt: true, prizeAmount: true, gamesPerMatch: true } },
+    },
+  });
+  if (!entry) return;
+  await queueEmailSafely({
+    template: "draw.entered",
+    dedupeKey: `draw-entered-${entryId}`,
+    userId: entry.userId,
+    payload: {
+      name: entry.user.displayName,
+      game: GAME_CHOICE_LABEL[entry.gameChoice],
+      closesAt: formatLondonDateTime(entry.draw.closesAt),
+      prize: money(entry.draw.prizeAmount),
+      games: entry.draw.gamesPerMatch,
+    },
+  });
+}
+
+/** Both players learn who they play, the game, the prize and the deadline. */
+export async function emailDrawMatchDrawn(drawMatchId: string): Promise<void> {
+  const match = await prisma.drawMatch.findUnique({
+    where: { id: drawMatchId },
+    select: {
+      id: true,
+      source: true,
+      gameType: true,
+      gamesPerMatch: true,
+      prizeAmount: true,
+      playBy: true,
+      playerA: { select: { id: true, displayName: true } },
+      playerB: { select: { id: true, displayName: true } },
+    },
+  });
+  if (!match) return;
+  for (const [me, them] of [
+    [match.playerA, match.playerB],
+    [match.playerB, match.playerA],
+  ] as const) {
+    await queueEmailSafely({
+      template: "draw.match-drawn",
+      dedupeKey: `draw-drawn-${match.id}-${me.id}`,
+      userId: me.id,
+      payload: {
+        name: me.displayName,
+        opponent: them.displayName,
+        game: gameName(match.gameType),
+        games: match.gamesPerMatch,
+        prize: money(match.prizeAmount),
+        playBy: formatLondonDateTime(match.playBy),
+        picked: match.source === "ADMIN",
+        payoutsEnabled: PAYOUTS_ENABLED,
+      },
+    });
+  }
+}
+
+/** Left unpaired, or the draw was cancelled: the entry moves to next week. */
+export async function emailDrawCarriedOver(input: {
+  userId: string;
+  fromDrawId: string;
+  reason: "unpaired" | "cancelled";
+  nextClosesAt: Date;
+}): Promise<void> {
+  await queueEmailSafely({
+    template: "draw.carried-over",
+    dedupeKey: `draw-carried-${input.fromDrawId}-${input.userId}`,
+    userId: input.userId,
+    payload: {
+      name: await nameOf(input.userId),
+      reason: input.reason,
+      closesAt: formatLondonDateTime(input.nextClosesAt),
+    },
+  });
+}
+
+/**
+ * Staff referee every prize match. Each active admin is told the moment one
+ * starts, so it's claimed inside DRAW_CONFIG.refereeClaimWindowMs.
+ */
+/**
+ * An admin.alert to every active admin with a verified email, one email each
+ * (deduplicated per admin by key). If there are no such admins it goes to the
+ * staff inbox instead, so an alert is never silently dropped.
+ */
+export async function emailEveryAdmin(input: {
+  key: string;
+  title: string;
+  detail: string;
+  url?: string | null;
+  lines?: string[];
+  facts?: Array<{ label: string; value: string }>;
+}): Promise<number> {
+  const admins = await prisma.user.findMany({
+    where: {
+      role: UserRole.ADMIN,
+      accountStatus: AccountStatus.ACTIVE,
+      emailVerified: true,
+      deletedAt: null,
+    },
+    select: { id: true, email: true },
+  });
+  if (admins.length === 0) {
+    await emailAdminAlert({ key: input.key, title: input.title, detail: input.detail, url: input.url });
+    return 0;
+  }
+  for (const admin of admins) {
+    await queueEmailSafely({
+      template: "admin.alert",
+      dedupeKey: `${input.key}-${admin.id}`,
+      toEmail: admin.email,
+      payload: {
+        title: input.title,
+        detail: input.detail,
+        url: input.url ?? null,
+        ...(input.lines?.length ? { lines: input.lines } : {}),
+        ...(input.facts?.length ? { facts: input.facts } : {}),
+      },
+    });
+  }
+  return admins.length;
+}
+
+async function displayNameOf(userId: string | null): Promise<string | null> {
+  if (!userId) return null;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { displayName: true } });
+  return user?.displayName ?? null;
+}
+
+const claimWindowMinutes = () => Math.round(DRAW_CONFIG.refereeClaimWindowMs / 60_000);
+
+export async function emailDrawMatchStartedToStaff(betId: string): Promise<void> {
+  const bet = await prisma.bet.findUnique({
+    where: { id: betId },
+    select: {
+      id: true,
+      gameMetadata: true,
+      game: { select: { name: true } },
+      playerA: { select: { displayName: true } },
+      playerB: { select: { displayName: true } },
+    },
+  });
+  if (!bet) return;
+  const meta = (bet.gameMetadata ?? {}) as { gamesPerMatch?: number; prizeAmount?: string };
+  await emailEveryAdmin({
+    key: `draw-start-${bet.id}`,
+    title: `Prize match started: ${bet.playerA.displayName} vs ${bet.playerB?.displayName ?? "?"}`,
+    detail: `${bet.game.name}, ${meta.gamesPerMatch ?? "?"} games, ${meta.prizeAmount ? money(meta.prizeAmount) : "?"} prize. Both players are live now. Claim it in the Referee Hub within ${claimWindowMinutes()} minutes, or it's voided and they have to start again.`,
+    url: appUrl("/referee"),
+  });
+}
+
+/** An admin made a prize match by hand: every admin hears about it. */
+export async function emailDrawMatchCreatedToStaff(drawMatchId: string): Promise<void> {
+  const match = await prisma.drawMatch.findUnique({
+    where: { id: drawMatchId },
+    select: {
+      id: true,
+      gameType: true,
+      gamesPerMatch: true,
+      prizeAmount: true,
+      playBy: true,
+      playerA: { select: { displayName: true } },
+      playerB: { select: { displayName: true } },
+      createdById: true,
+    },
+  });
+  if (!match) return;
+  const creator = await displayNameOf(match.createdById);
+  await emailEveryAdmin({
+    key: `draw-created-${match.id}`,
+    title: `Prize match created: ${match.playerA.displayName} vs ${match.playerB.displayName}`,
+    detail: `${creator ?? "An admin"} created a ${money(match.prizeAmount)} prize match: ${gameName(match.gameType)}, ${match.gamesPerMatch} games, to be played by ${formatLondonDateTime(match.playBy)} (UK time). When both players are live and start it, every admin is emailed and has ${claimWindowMinutes()} minutes to claim it as referee.`,
+    url: appUrl("/admin/draws"),
+  });
+}
+
+/**
+ * Sent when a draw runs (Sunday at close, or early by an admin): entries,
+ * the matches it created, who was carried over and why, or that it was
+ * cancelled. One email per admin per draw.
+ */
+export async function emailDrawRunSummaryToStaff(drawId: string): Promise<void> {
+  const draw = await prisma.weeklyDraw.findUnique({
+    where: { id: drawId },
+    select: {
+      id: true,
+      status: true,
+      weekStart: true,
+      closesAt: true,
+      drawnAt: true,
+      runBy: true,
+      drawLog: true,
+      prizeAmount: true,
+      maxMatches: true,
+      runByUserId: true,
+      _count: { select: { entries: true } },
+      matches: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          gameType: true,
+          playBy: true,
+          playerA: { select: { displayName: true } },
+          playerB: { select: { displayName: true } },
+        },
+      },
+    },
+  });
+  if (!draw || (draw.status !== "DRAWN" && draw.status !== "CANCELLED")) return;
+  const log = (draw.drawLog ?? {}) as { notDrawn?: string[]; excluded?: unknown[]; capped?: boolean };
+  const carried = await prisma.drawEntry.findMany({
+    where: { carriedFromDrawId: draw.id },
+    select: { user: { select: { displayName: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const cancelled = draw.status === "CANCELLED";
+  const entries = draw._count.entries;
+  const matches = draw.matches.length;
+  const week = formatLondonDay(draw.weekStart);
+  const runBy =
+    draw.runBy === "admin" ? `early, by ${(await displayNameOf(draw.runByUserId)) ?? "an admin"}` : "automatically at close";
+
+  const lines: string[] = [];
+  if (cancelled) {
+    lines.push(
+      `Cancelled: fewer than two eligible entries. Every entry has moved to next week's draw with a guaranteed place. No prize was paid and the prize doesn't grow.`,
+    );
+  } else {
+    for (const m of draw.matches) {
+      lines.push(
+        `${m.playerA.displayName} vs ${m.playerB.displayName}: ${gameName(m.gameType)}, play by ${formatLondonDateTime(m.playBy)}.`,
+      );
+    }
+  }
+  if (carried.length > 0) {
+    lines.push(
+      `Carried to next week with a guaranteed place${cancelled ? "" : " (no opponent)"}: ${carried.map((c) => c.user.displayName).join(", ")}.`,
+    );
+  }
+  if ((log.notDrawn?.length ?? 0) > 0) {
+    lines.push(
+      `${log.notDrawn!.length} ${log.notDrawn!.length === 1 ? "entry wasn't" : "entries weren't"} reached before the ${draw.maxMatches}-match cap and ${log.notDrawn!.length === 1 ? "isn't" : "aren't"} carried over.`,
+    );
+  }
+
+  await emailEveryAdmin({
+    key: `draw-summary-${draw.id}`,
+    title: cancelled
+      ? `Weekly draw cancelled (week of ${week})`
+      : `Weekly draw run: ${matches} ${matches === 1 ? "match" : "matches"} (week of ${week})`,
+    detail: `The draw for the week of ${week} ran ${runBy}${draw.drawnAt ? `, ${formatLondonDateTime(draw.drawnAt)} UK time` : ""}.`,
+    facts: [
+      { label: "Entries", value: String(entries) },
+      { label: "Matches created", value: String(matches) },
+      { label: "Carried over", value: String(carried.length) },
+      { label: "Not eligible", value: String(log.excluded?.length ?? 0) },
+      { label: "Prize money committed", value: money(new Decimal(draw.prizeAmount).mul(matches)) },
+    ],
+    lines,
+    url: appUrl("/admin/draws"),
+  });
+}
+
+/** A scheduled draw couldn't run because an eligibility check was unavailable. */
+export async function emailDrawDeferredToStaff(drawId: string, reason: string): Promise<void> {
+  const draw = await prisma.weeklyDraw.findUnique({ where: { id: drawId }, select: { id: true, weekStart: true } });
+  if (!draw) return;
+  await emailEveryAdmin({
+    key: `draw-deferred-${draw.id}`,
+    title: "Weekly draw delayed",
+    detail: `The draw for the week of ${formatLondonDay(draw.weekStart)} couldn't run because an eligibility check was unavailable (${reason}). The worker tries again every minute and the draw runs as soon as the check works. You'll get the summary when it does.`,
+    url: appUrl("/admin/draws"),
+  });
+}
+
+/**
+ * The weekly-draw job failed on its last attempt. Deduplicated per hour so a
+ * draw that keeps failing every minute sends at most one email an hour.
+ */
+export async function emailDrawJobFailedToStaff(error: unknown, now: Date = new Date()): Promise<void> {
+  const message = error instanceof Error ? error.message : String(error);
+  await emailEveryAdmin({
+    key: `draw-failed-${now.toISOString().slice(0, 13)}`,
+    title: "Weekly draw job failed",
+    detail: `The weekly draw worker failed: ${message.slice(0, 500)}`,
+    lines: [
+      "The worker retries every minute, and a draw that hasn't run stays open until it does, so no entries are lost. Check the worker logs and Sentry, and run the draw from the admin page once the cause is fixed.",
+    ],
+    url: appUrl("/admin/draws"),
+  });
+}
+
+async function emailDrawMatchResult(betId: string): Promise<void> {
+  const bet = await prisma.bet.findUnique({
+    where: { id: betId },
+    select: {
+      id: true,
+      amount: true,
+      outcome: true,
+      game: { select: { name: true } },
+      playerA: { select: { id: true, displayName: true } },
+      playerB: { select: { id: true, displayName: true } },
+    },
+  });
+  if (!bet || !bet.playerB) return;
+  const prize = new Decimal(bet.amount).mul(2);
+  for (const side of ["A", "B"] as const) {
+    const me = side === "A" ? bet.playerA : bet.playerB;
+    const them = side === "A" ? bet.playerB : bet.playerA;
+    const outcome =
+      bet.outcome === "DRAW"
+        ? "level"
+        : (side === "A") === (bet.outcome === "PLAYER_A_WIN")
+          ? "won"
+          : "lost";
+    await queueEmailSafely({
+      template: "draw.match-result",
+      dedupeKey: `draw-result-${bet.id}-${me.id}`,
+      userId: me.id,
+      payload: {
+        name: me.displayName,
+        opponent: them.displayName,
+        game: bet.game.name,
+        outcome,
+        prize: money(prize),
+        received: money(outcome === "won" ? prize : outcome === "level" ? prize.div(2) : 0),
+        balance: await balanceOf(me.id),
+        betId: bet.id,
+        payoutsEnabled: PAYOUTS_ENABLED,
+      },
+    });
+  }
+}
+
+async function emailDrawMatchVoided(betId: string, reason: string): Promise<void> {
+  const bet = await prisma.bet.findUnique({
+    where: { id: betId },
+    select: {
+      id: true,
+      gameMetadata: true,
+      game: { select: { name: true } },
+      playerA: { select: { id: true, displayName: true } },
+      playerB: { select: { id: true, displayName: true } },
+    },
+  });
+  if (!bet) return;
+  const drawMatchId = (bet.gameMetadata as { drawMatchId?: string } | null)?.drawMatchId;
+  const match = drawMatchId
+    ? await prisma.drawMatch.findUnique({ where: { id: drawMatchId }, select: { playBy: true } })
+    : null;
+  const stillOpen = match && match.playBy > new Date();
+  for (const player of [bet.playerA, bet.playerB]) {
+    if (!player) continue;
+    await queueEmailSafely({
+      template: "draw.match-voided",
+      dedupeKey: `draw-voided-${bet.id}-${player.id}`,
+      userId: player.id,
+      payload: {
+        name: player.displayName,
+        game: bet.game.name,
+        reason,
+        playBy: stillOpen ? formatLondonDateTime(match.playBy) : null,
+        betId: bet.id,
+      },
+    });
+  }
+}

@@ -7,6 +7,7 @@ import {
 import { LandingNav } from '@/components/landing/nav';
 import { Footer } from '@/components/layout/Footer';
 import { createPublicMetadata } from '@/lib/seo';
+import { BETA_NOTICE } from '@/lib/beta-copy';
 
 export const metadata: Metadata = createPublicMetadata({
   title: 'How Challenges, Referees and Payouts Work',
@@ -346,7 +347,7 @@ function PageCta() {
           </div>
         </div>
         <p className="mt-6 text-xs text-fg-muted">
-          PlayStake is in a test beta. No real-money wagering takes place yet. 21+ only.
+          {BETA_NOTICE} 21+ only.
         </p>
       </div>
     </section>
