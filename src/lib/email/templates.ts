@@ -130,6 +130,16 @@ type Payloads = {
     lines?: string[];
     facts?: Array<{ label: string; value: string }>;
   };
+  // --- Venue tournaments -----------------------------------------------------
+  'venue.signed-up': {
+    name: string;
+    playerName: string;
+    tournament: string;
+    venue: string;
+    address: string;
+    startsAt: string;
+    path: string;
+  };
   // --- Weekly prize draw -----------------------------------------------------
   'draw.entered': { name: string; game: string; closesAt: string; prize: string; games: number };
   'draw.match-drawn': {
@@ -792,6 +802,30 @@ const TEMPLATES: { [N in EmailTemplateName]: TemplateDefinition<Payloads[N]> } =
       paragraphs: [p.detail, ...(p.lines ?? [])],
       ...(p.facts?.length ? { facts: p.facts } : {}),
       ...(p.url ? { cta: { label: 'Open admin', url: p.url } } : {}),
+    }),
+  },
+
+  // ---------------------------------------------------- venue tournaments
+  // Confirms something the person just asked for, and holds their only link
+  // for giving up the place. No PlayStake promotion: it goes to people from 18.
+  'venue.signed-up': {
+    essential: true,
+    subject: (p) => `You're in: ${p.tournament} at ${p.venue}`,
+    content: (p) => ({
+      eyebrow: p.venue,
+      heading: "You're in",
+      name: p.name,
+      paragraphs: [
+        `Your place in ${p.tournament} is confirmed. Tell the bar team you're there when you arrive, so you're in the draw.`,
+        "The bracket is drawn at random when the tournament starts. Keep the page open on your phone to see who you play and when.",
+      ],
+      facts: [
+        { label: 'Player name', value: p.playerName },
+        { label: 'When', value: p.startsAt },
+        { label: 'Where', value: p.address ? `${p.venue}, ${p.address}` : p.venue },
+      ],
+      cta: { label: 'View the tournament', url: appUrl(p.path) },
+      closing: ["Can't make it? Open the link above and choose Give up my place, so someone else can play."],
     }),
   },
 

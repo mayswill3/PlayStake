@@ -4,12 +4,14 @@
 // Hourly: deletes login sessions past their 7-day lifetime or idle for longer
 // than the timeout. validateSession already refuses both, so this is
 // housekeeping — it keeps dead session hashes from piling up in the table.
+// Also deletes venue tournament guests' names and emails 30 days on.
 // =============================================================================
 
 import { Worker, type Job } from "bullmq";
 import { getRedisConnection } from "../lib/jobs/queue";
 import { QUEUE_NAMES, type SessionCleanupPayload } from "../lib/jobs/types";
 import { cleanExpiredSessions } from "../lib/auth/session";
+import { purgeTournamentContacts } from "../lib/tournaments/service";
 import { reportJobFailure } from "../lib/observability/job-failure";
 
 function log(level: string, msg: string, data?: Record<string, unknown>): void {
@@ -19,6 +21,8 @@ function log(level: string, msg: string, data?: Record<string, unknown>): void {
 async function processSessionCleanup(_job: Job<SessionCleanupPayload>): Promise<void> {
   const deleted = await cleanExpiredSessions();
   if (deleted > 0) log("info", "sessions_deleted", { count: deleted });
+  const purged = await purgeTournamentContacts();
+  if (purged > 0) log("info", "tournament_contacts_purged", { tournaments: purged });
 }
 
 export function createSessionCleanupWorker(): Worker<SessionCleanupPayload> {

@@ -290,3 +290,13 @@ export const userSearchRateLimit = rateLimit({
   maxRequests: 60,
   keyFn: (req) => `user-search:${getClientIp(req)}`,
 });
+
+/**
+ * Tournament sign-ups: 80 per 10 minutes per IP. High on purpose, because
+ * everyone signing up at the venue shares its Wi-Fi address.
+ */
+export const tournamentSignupRateLimit = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 80,
+  keyFn: (req) => `tournament-signup:${getClientIp(req)}`,
+});

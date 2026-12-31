@@ -634,6 +634,26 @@ async function resolveRouteHandler(
     return { handler: mod.GET };
   }
 
+  // Venue tournaments
+  const venueMatch = path.match(/^\/api\/venues\/([^/?]+)\/(tournaments|manage)(?:\/([^/?]+))?$/);
+  if (venueMatch) {
+    const [, slug, area, tournament] = venueMatch;
+    const mod: Record<string, any> =
+      area === "tournaments"
+        ? await import("../../src/app/api/venues/[slug]/tournaments/[tournament]/route.js")
+        : tournament
+          ? await import("../../src/app/api/venues/[slug]/manage/[tournament]/route.js")
+          : await import("../../src/app/api/venues/[slug]/manage/route.js");
+    return { handler: mod[method], params: tournament ? { slug, tournament } : { slug } };
+  }
+  const adminVenueMatch = path.match(/^\/api\/admin\/venues(?:\/([^/?]+))?$/);
+  if (adminVenueMatch) {
+    const mod: Record<string, any> = adminVenueMatch[1]
+      ? await import("../../src/app/api/admin/venues/[id]/route.js")
+      : await import("../../src/app/api/admin/venues/route.js");
+    return { handler: mod[method], ...(adminVenueMatch[1] ? { params: { id: adminVenueMatch[1] } } : {}) };
+  }
+
   // Weekly prize draw
   if (path === "/api/draws/current") {
     const mod = await import("../../src/app/api/draws/current/route.js");

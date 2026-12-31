@@ -430,6 +430,8 @@ model User {
   drawEntries          DrawEntry[]
   drawMatchesAsA       DrawMatch[]              @relation("DrawPlayerA")
   drawMatchesAsB       DrawMatch[]              @relation("DrawPlayerB")
+  venueStaff           VenueStaff[]
+  tournamentPlayers    TournamentPlayer[]
 
   @@index([email], map: "idx_user_email")
   @@index([stripeCustomerId], map: "idx_user_stripe_customer")
@@ -1808,4 +1810,137 @@ model DrawMatch {
   @@index([playerBId, status], map: "idx_draw_match_player_b")
   @@index([status, playBy], map: "idx_draw_match_status_play_by")
   @@map("draw_matches")
+}
+
+// --- Venue tournaments ------------------------------------------------------
+// Knockout nights run by a partner venue (Platform, Shoreditch). Free to enter,
+// any prize comes from the venue: nothing here touches bets or the ledger.
+
+enum TournamentStatus {
+  OPEN
+  LIVE
+  COMPLETED
+  CANCELLED
+}
+
+model Venue {
+  id        String   @id @default(uuid()) @db.Uuid
+  slug      String   @unique(map: "uq_venue_slug") @db.VarChar(60)
+  name      String   @db.VarChar(80)
+  address   String?  @db.VarChar(200)
+  /// Off: only the venue's staff and PlayStake admins can see its pages.
+  published Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  staff       VenueStaff[]
+  tournaments VenueTournament[]
+
+  @@map("venues")
+}
+
+/// Someone who can run tournaments for one venue. Gives no other access.
+model VenueStaff {
+  venueId   String   @map("venue_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([venueId, userId])
+  @@index([userId], map: "idx_venue_staff_user")
+  @@map("venue_staff")
+}
+
+model VenueTournament {
+  id               String           @id @default(uuid()) @db.Uuid
+  venueId          String           @map("venue_id") @db.Uuid
+  slug             String           @db.VarChar(80)
+  title            String           @db.VarChar(80)
+  game             String           @db.VarChar(60)
+  /// What the venue gives the winner, in its own words. Not paid by PlayStake.
+  prize            String?          @db.VarChar(120)
+  details          String?          @db.VarChar(600)
+  startsAt         DateTime         @map("starts_at")
+  maxPlayers       Int              @map("max_players")
+  status           TournamentStatus @default(OPEN)
+  /// The draw can be repeated from this seed and the players in sign-up order.
+  drawSeed         String?          @map("draw_seed") @db.VarChar(64)
+  startedAt        DateTime?        @map("started_at")
+  completedAt      DateTime?        @map("completed_at")
+  /// When guests' names and email addresses were deleted.
+  contactsPurgedAt DateTime?        @map("contacts_purged_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  venue   Venue              @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  players TournamentPlayer[]
+  matches TournamentMatch[]
+
+  @@unique([venueId, slug], map: "uq_venue_tournament_slug")
+  @@index([venueId, status, startsAt], map: "idx_venue_tournament_status")
+  @@map("venue_tournaments")
+}
+
+model TournamentPlayer {
+  id           String    @id @default(uuid()) @db.Uuid
+  tournamentId String    @map("tournament_id") @db.Uuid
+  /// Set when they joined from a PlayStake account.
+  userId       String?   @map("user_id") @db.Uuid
+  /// Shown on the big screen.
+  playerName   String    @map("player_name") @db.VarChar(20)
+  /// playerName in lower case, so names can't clash on the bracket.
+  nameKey      String    @map("name_key") @db.VarChar(20)
+  /// Staff only. Deleted after the tournament (see purgeTournamentContacts).
+  fullName     String?   @map("full_name") @db.VarChar(80)
+  email        String?   @db.VarChar(255)
+  /// SHA-256 of the token that lets this person leave from their phone.
+  leaveToken   String?   @map("leave_token") @db.VarChar(64)
+  checkedInAt  DateTime? @map("checked_in_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  tournament VenueTournament   @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  user       User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  matchesAsA TournamentMatch[] @relation("TournamentPlayerA")
+  matchesAsB TournamentMatch[] @relation("TournamentPlayerB")
+  matchesWon TournamentMatch[] @relation("TournamentWinner")
+
+  @@unique([tournamentId, nameKey], map: "uq_tournament_player_name")
+  @@unique([tournamentId, email], map: "uq_tournament_player_email")
+  @@unique([tournamentId, userId], map: "uq_tournament_player_user")
+  @@index([userId], map: "idx_tournament_player_user")
+  @@map("tournament_players")
+}
+
+/// One place in the bracket. The winner of (round, position) goes to
+/// (round + 1, position / 2), into slot A when position is even, B when odd.
+model TournamentMatch {
+  id           String    @id @default(uuid()) @db.Uuid
+  tournamentId String    @map("tournament_id") @db.Uuid
+  round        Int
+  position     Int
+  playerAId    String?   @map("player_a_id") @db.Uuid
+  playerBId    String?   @map("player_b_id") @db.Uuid
+  scoreA       Int?      @map("score_a")
+  scoreB       Int?      @map("score_b")
+  pensA        Int?      @map("pens_a")
+  pensB        Int?      @map("pens_b")
+  winnerId     String?   @map("winner_id") @db.Uuid
+  /// First-round place with no opponent: the player goes straight through.
+  bye          Boolean   @default(false)
+  /// Won because the opponent didn't play. No score.
+  walkover     Boolean   @default(false)
+  /// Where it's being played, e.g. "Booth 3".
+  station      String?   @db.VarChar(20)
+  calledAt     DateTime? @map("called_at")
+  completedAt  DateTime? @map("completed_at")
+
+  tournament VenueTournament   @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  playerA    TournamentPlayer? @relation("TournamentPlayerA", fields: [playerAId], references: [id], onDelete: Restrict)
+  playerB    TournamentPlayer? @relation("TournamentPlayerB", fields: [playerBId], references: [id], onDelete: Restrict)
+  winner     TournamentPlayer? @relation("TournamentWinner", fields: [winnerId], references: [id], onDelete: Restrict)
+
+  @@unique([tournamentId, round, position], map: "uq_tournament_match_place")
+  @@map("tournament_matches")
 }
