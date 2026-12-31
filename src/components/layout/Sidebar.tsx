@@ -26,7 +26,7 @@ import {
   ScrollText,
   Menu,
   Tv,
-  X, Film, Eye, Filter, Gift } from 'lucide-react';
+  X, Film, Eye, Filter, Gift, Trophy } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useOpenRefereeCount, usePendingChallengeCount } from '@/components/lobby/ChallengesProvider';
 import { KickConnectionCard } from '@/components/kick/KickConnectionCard';
@@ -67,6 +67,7 @@ const adminNav: NavItem[] = [
   { label: 'Beta Signups', href: '/admin/beta-signups', icon: UserPlus },
   { label: 'Beta Funnel', href: '/admin/funnel', icon: Filter },
   { label: 'Weekly Draw', href: '/admin/draws', icon: Gift },
+  { label: 'Venues', href: '/admin/venues', icon: Trophy },
   { label: 'KYC Review', href: '/admin/kyc', icon: ShieldCheck },
   { label: 'Referees', href: '/admin/referees', icon: Scale },
   { label: 'Disputes', href: '/admin/disputes', icon: Gavel },

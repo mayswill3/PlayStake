@@ -108,6 +108,15 @@ A free weekly draw: eligible players (the `assertEligibleToGamble` gate plus a c
 
 A pairing is a `DrawMatch` (SCHEDULED, with a play-by date), not a bet. When both players are live, one presses Start and the other accepts (`play.ts`): that creates a normal STREAM_VS_STREAM bet with `fundingSource = PLATFORM`, `platformFeePercent = 0`, and escrow funded by `fundEscrowFromPlatform` (half the prize per side from PLATFORM_REVENUE, type PRIZE_FUNDING). **Entry and play never take money from a player**: `holdEscrow` refuses PLATFORM bets, and `refundEscrow` returns a voided prize match's money to PLATFORM_REVENUE. Settlement is unchanged (winner takes the pot; a draw splits it). Only admins referee prize matches (`claimPrizeMatchAsStaff` in `src/lib/referees/service.ts`, a staff referee profile with no game qualifications, a 30-minute claim window), and every admin is emailed when a prize match is created or started, gets a summary each time a draw runs (or is delayed), and is emailed if the weekly-draw job fails on its last attempt (at most hourly). `PAYOUTS_ENABLED` in `src/lib/payouts.ts` (false until the payment provider approves) switches the draw wording between "withdrawable" and "withdrawals open once payments are approved". `reconcileDrawMatches` moves matches to PLAYED / back to SCHEDULED after a void / LAPSED past the deadline. The public terms on `/weekly-draw` carry a TODO for legal review.
 
+### Venue tournaments (`src/lib/tournaments/`, `/venues/<venue>`, `/admin/venues`)
+
+Free one-on-one knockout nights run by a partner venue (first: Platform, Shoreditch). No stakes, bets or ledger entries; the prize is the venue's own. A venue is hidden (404) until `Venue.published` is switched on at `/admin/venues`, where admins also add the venue's staff (`VenueStaff`, which grants nothing else).
+
+- `/venues/<venue>/<tournament>`: public sign-up (guest form, 18+, or a signed-in account) and live bracket; `/screen` is the TV view; `/venues/<venue>/manage` is the staff control desk. All poll; nothing uses sockets.
+- `bracket.ts` draws the bracket (seeded shuffle, byes spread out); `rounds.ts` and `live.ts` are browser-safe. `service.ts` locks the tournament row for every change; the winner of (round, position) moves to (round + 1, position / 2). A result can't change its winner once the next match has a result.
+- `getSnapshot` is public and must only ever carry player names. Real names and emails come from `getStaffPlayers`, and are deleted 30 days after the event by the session-cleanup worker.
+- These pages are open to 18 to 20 year olds, who can't gamble on PlayStake (21+), so don't promote wagering on them.
+
 ## App Router route groups (`src/app/`)
 
 - `(auth)` — login, register, verify-email, password reset
