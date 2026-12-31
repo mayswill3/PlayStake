@@ -62,11 +62,6 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/esports" className="text-sm text-ps-muted dark:text-ps-muted-on-dark hover:text-ps-lime transition-colors">
-                  Esports
-                </Link>
-              </li>
-              <li>
                 <a href="/learn-more#community" className="text-sm text-ps-muted dark:text-ps-muted-on-dark hover:text-ps-lime transition-colors">
                   Community
                 </a>
