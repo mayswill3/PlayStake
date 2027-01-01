@@ -11,6 +11,7 @@ import "dotenv/config";
 import * as Sentry from "@sentry/node";
 import type { Worker } from "bullmq";
 import { sentryBaseOptions } from "../lib/observability/sentry-options";
+import { waitForMigrations } from "../lib/db/wait-for-migrations";
 import { registerSchedules } from "../lib/jobs/schedules";
 import { closeAllQueues } from "../lib/jobs/queue";
 import { startHeartbeat } from "../lib/jobs/heartbeat";
@@ -45,6 +46,7 @@ function log(level: string, msg: string, data?: Record<string, unknown>): void {
 // ---------------------------------------------------------------------------
 
 const workers: Worker[] = [];
+let isShuttingDown = false;
 let stopHeartbeat: (() => Promise<void>) | undefined;
 
 async function start(): Promise<void> {
@@ -53,6 +55,18 @@ async function start(): Promise<void> {
   Sentry.init(sentryBaseOptions());
 
   log("info", "starting_workers");
+
+  // 0. The web service applies migrations, and may still be doing so.
+  const database = await waitForMigrations({
+    onWaiting: (pending, error) => log("info", "waiting_for_migrations", { pending, error }),
+  });
+  if (isShuttingDown) return;
+  if (database.ready) {
+    log("info", "database_up_to_date", { waitedMs: database.waitedMs });
+  } else {
+    log("error", "starting_without_migrations", { ...database });
+    Sentry.captureMessage(`Workers started with migrations missing: ${database.pending.join(", ")}`, "error");
+  }
 
   // 1. Create all worker instances
   workers.push(createSettlementWorker());
@@ -90,8 +104,6 @@ async function start(): Promise<void> {
 // ---------------------------------------------------------------------------
 // Graceful shutdown
 // ---------------------------------------------------------------------------
-
-let isShuttingDown = false;
 
 async function shutdown(signal: string): Promise<void> {
   if (isShuttingDown) return;
